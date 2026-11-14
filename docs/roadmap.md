@@ -23,6 +23,11 @@
 - [ ] Notes per challenge, snippet library
 - [ ] Warning before committing `.env`, keys, tokens (PassPy link)
 
+## Windows
+- [x] PyInstaller build, portable zip, Inno Setup installer script, workflow with smoke test (exe tested on Windows 11)
+- [x] Finds a real Python (not the Store stub), Git Bash, `winget` hints
+- [ ] Code signing, installer built and tried end to end (needs Inno Setup)
+
 ## Later
-- [ ] macOS build, Windows installer, signed packages
+- [ ] macOS build
 - [ ] Rewrite hot paths in C++ only if Python becomes too slow (measure first)

@@ -1,0 +1,35 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build exe, portable zip and installer
+        shell: pwsh
+        run: packaging/windows/build.ps1
+      - name: Smoke test the built exe (starts, runs an example, takes a screenshot)
+        shell: pwsh
+        run: |
+          $env:BYTEBELLCODE_SETTINGS_DIR = "$env:RUNNER_TEMP"
+          $p = Start-Process dist\ByteBellCode\ByteBellCode.exe -ArgumentList "bytebellcode\examples\fix_me.py","--run","--screenshot","$env:RUNNER_TEMP\smoke.png" -PassThru
+          $p | Wait-Process -Timeout 90
+          if (-not (Test-Path "$env:RUNNER_TEMP\smoke.png")) { throw "no screenshot: the exe did not start" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bytebellcode-windows
+          path: |
+            dist/ByteBellCode-*-windows-portable.zip
+            dist/ByteBellCode-Setup-*.exe
+            ${{ runner.temp }}/smoke.png
+          if-no-files-found: warn

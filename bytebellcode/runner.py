@@ -1,29 +1,124 @@
 """Run the current file with the right tool and stream the output. Chained steps (compile, then run) are supported."""
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
 
-# extension -> (display name, [argv templates]); {file} = the script, {out} = compiled program, {dir} = its folder
-_PY = [[sys.executable, "-u", "{file}"]]
+# extension -> (display name, [argv templates]); {file} = the script, {out} = compiled program, {dir} = its folder,
+# {python} and {bash} = the interpreter found by find_python() / find_bash()
 LANGS = {
-    ".py": ("Python", _PY),
+    ".py": ("Python", [["{python}", "-u", "{file}"]]),
     ".js": ("JavaScript", [["node", "{file}"]]),
     ".mjs": ("JavaScript", [["node", "{file}"]]),
-    ".sh": ("Bash", [["bash", "{file}"]]),
+    ".sh": ("Bash", [["{bash}", "{file}"]]),
     ".java": ("Java", [["java", "{file}"]]),
     ".c": ("C", [["gcc", "{file}", "-o", "{out}"], ["{out}"]]),
     ".cpp": ("C++", [["g++", "{file}", "-o", "{out}"], ["{out}"]]),
     ".go": ("Go", [["go", "run", "{file}"]]),
 }
 
-INSTALL_HINTS = {
-    "node": "sudo pacman -S nodejs", "java": "sudo pacman -S jdk-openjdk", "gcc": "sudo pacman -S gcc",
-    "g++": "sudo pacman -S gcc", "go": "sudo pacman -S go", "bash": "sudo pacman -S bash",
-}
+_HINTS_ARCH = {"python": "sudo pacman -S python", "node": "sudo pacman -S nodejs", "java": "sudo pacman -S jdk-openjdk",
+               "gcc": "sudo pacman -S gcc", "g++": "sudo pacman -S gcc", "go": "sudo pacman -S go",
+               "bash": "sudo pacman -S bash"}
+_HINTS_WINDOWS = {"python": "winget install Python.Python.3.12", "node": "winget install OpenJS.NodeJS.LTS",
+                  "java": "winget install EclipseAdoptium.Temurin.21.JDK",
+                  "gcc": "winget install BrechtSanders.WinLibs.POSIX.UCRT",
+                  "g++": "winget install BrechtSanders.WinLibs.POSIX.UCRT", "go": "winget install GoLang.Go",
+                  "bash": "winget install Git.Git   (it includes Git Bash)"}
+_HINTS_MAC = {"python": "brew install python", "node": "brew install node", "java": "brew install openjdk",
+              "gcc": "xcode-select --install", "g++": "xcode-select --install", "go": "brew install go",
+              "bash": "brew install bash"}
+
+
+def install_hint(tool):
+    """The command that installs a missing tool on this operating system."""
+    table = _HINTS_WINDOWS if os.name == "nt" else _HINTS_MAC if sys.platform == "darwin" else _HINTS_ARCH
+    return table.get(tool, "your package manager")
+
+
+# ---- finding interpreters. A frozen .exe cannot use sys.executable (that is the editor itself), and on Windows
+# "python" may be the Microsoft Store stub, so every candidate is asked to prove it is Python 3.
+_cache = {}
+_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+def _ask_python(argv):
+    try:
+        out = subprocess.run(argv + ["-c", "import sys; print(sys.version_info[0]); print(sys.executable)"],
+                             capture_output=True, text=True, timeout=10, creationflags=_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = out.stdout.strip().splitlines()
+    if out.returncode == 0 and len(lines) >= 2 and lines[0] == "3" and os.path.exists(lines[1]):
+        return lines[1]
+    return None
+
+
+def find_python():
+    """Path of a working Python 3, or None."""
+    if "python" in _cache:
+        return _cache["python"]
+    candidates = []
+    if not getattr(sys, "frozen", False):
+        candidates.append([sys.executable])
+    for name in ("python3", "python"):
+        found = shutil.which(name)
+        if found:
+            candidates.append([found])
+    if os.name == "nt" and shutil.which("py"):
+        candidates.append([shutil.which("py"), "-3"])
+    result = None
+    for argv in candidates:
+        result = _ask_python(argv)
+        if result:
+            break
+    _cache["python"] = result
+    return result
+
+
+def find_bash():
+    """Path of a bash that can run a script, or None. On Windows: Git Bash (not the WSL launcher in System32)."""
+    if "bash" in _cache:
+        return _cache["bash"]
+    result = None
+    if os.name == "nt":
+        roots = [os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", ""),
+                 os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")]
+        for root in roots:
+            candidate = os.path.join(root, "Git", "bin", "bash.exe")
+            if root and os.path.exists(candidate):
+                result = candidate
+                break
+        if result is None:
+            found = shutil.which("bash")
+            if found and "system32" not in found.lower():
+                result = found
+    else:
+        result = shutil.which("bash")
+    _cache["bash"] = result
+    return result
+
+
+def forget_tools():
+    """Forget the cached lookups (after installing something, and in tests)."""
+    _cache.clear()
+
+
+def resolve(tool):
+    """Full path of a tool, or None when it is not installed."""
+    if tool == "{python}":
+        return find_python()
+    if tool == "{bash}":
+        return find_bash()
+    if tool.startswith("{"):
+        return tool
+    if os.path.isabs(tool):
+        return tool if os.path.exists(tool) else None
+    return shutil.which(tool)
 
 
 def runnable(path):
@@ -36,16 +131,16 @@ def language_name(path):
 
 
 def missing_tool(path):
-    """Name of the first tool that is needed but not installed, or None."""
+    """Name of the first tool that is needed but not installed (python, bash, node, ...), or None."""
     spec = LANGS.get(Path(str(path)).suffix.lower())
     if not spec:
         return None
     for step in spec[1]:
         tool = step[0]
-        if tool.startswith("{"):
+        if tool == "{out}":
             continue
-        if not (os.path.isabs(tool) and os.path.exists(tool)) and shutil.which(tool) is None:
-            return tool
+        if resolve(tool) is None:
+            return tool.strip("{}")
     return None
 
 
@@ -56,8 +151,31 @@ def build_steps(path, out_dir):
     exe = str(Path(out_dir) / ("bbc-program.exe" if os.name == "nt" else "bbc-program"))
     steps = []
     for step in spec[1]:
-        steps.append([a.replace("{file}", str(p)).replace("{out}", exe).replace("{dir}", str(p.parent)) for a in step])
+        is_bash = step[0] == "{bash}"
+        file_arg = p.as_posix() if is_bash else str(p)   # Git Bash eats backslashes in Windows paths
+        argv = []
+        for a in step:
+            if a == "{python}":
+                a = find_python() or sys.executable
+            elif a == "{bash}":
+                a = find_bash() or "bash"
+            else:
+                a = a.replace("{file}", file_arg).replace("{out}", exe).replace("{dir}", str(p.parent))
+            argv.append(a)
+        steps.append(argv)
     return steps
+
+
+def kill_tree(proc):
+    """Stop the program and everything it started (on Windows kill() only ends the direct child)."""
+    if os.name == "nt" and proc.processId():
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.processId())], capture_output=True, timeout=10,
+                           creationflags=_NO_WINDOW)
+            return
+        except (OSError, subprocess.SubprocessError):
+            pass
+    proc.kill()
 
 
 class Runner(QObject):
@@ -146,4 +264,4 @@ class Runner(QObject):
     def stop(self):
         if self.proc is not None:
             self.stopped = True
-            self.proc.kill()
+            kill_tree(self.proc)

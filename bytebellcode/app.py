@@ -61,6 +61,8 @@ class MainWindow(QMainWindow):
 
         folder = self.settings.value("folder", str(Path.home()))
         self.set_folder(folder if Path(folder).is_dir() else str(Path.home()))
+        self.resizeDocks([self.output_dock], [290], Qt.Orientation.Vertical)
+        self.resizeDocks([self.tree_dock], [230], Qt.Orientation.Horizontal)
         self.restore_session()
 
     # ------------------------------------------------------------------ construction
@@ -360,7 +362,7 @@ class MainWindow(QMainWindow):
             return
         tool = runner.missing_tool(path)
         if tool:
-            hint = runner.INSTALL_HINTS.get(tool, "your package manager")
+            hint = runner.install_hint(tool)
             self.append_output(tr("{tool} is not installed. Install it with: {hint}").format(tool=tool, hint=hint) + "\n", True)
             return
         self.run_editor = editor
@@ -455,18 +457,71 @@ class MainWindow(QMainWindow):
                                 tr("ByteBell Code: a simple, friendly code editor.\nEverything runs on your own computer."))
 
 
+def _icon():
+    from PyQt6.QtGui import QIcon
+    path = Path(__file__).parent / "assets" / "icon.png"
+    return QIcon(str(path)) if path.exists() else QIcon()
+
+
+def _screenshot_when_ready(window, path, wait_for_run):
+    """For tests and CI: save a picture of the window once it has settled (and the program has finished), then quit."""
+    from PyQt6.QtCore import QTimer
+    state = {"ticks": 0, "started": False}
+    timer = QTimer(window)
+
+    def tick():
+        state["ticks"] += 1
+        if window.runner.is_running():
+            state["started"] = True
+        settled = state["ticks"] >= 6 and not window.runner.is_running() and (state["started"] or not wait_for_run)
+        if settled or state["ticks"] > 150:
+            for _ in range(3):
+                QApplication.processEvents()
+            window.grab().save(path)
+            timer.stop()
+            window.close()
+            QApplication.quit()
+
+    timer.timeout.connect(tick)
+    timer.start(200)
+
+
 def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
-    app = QApplication(argv)
+    if "--version" in argv:
+        print("ByteBell Code " + __version__)
+        return 0
+    shot, run, targets = None, False, []
+    it = iter(argv[1:])
+    for arg in it:
+        if arg == "--screenshot":
+            shot = next(it, None)
+        elif arg == "--run":
+            run = True
+        else:
+            targets.append(arg)
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ByteBellSoftware.ByteBellCode")
+        except (AttributeError, OSError):
+            pass
+    app = QApplication(argv[:1])
     app.setApplicationName("ByteBell Code")
+    app.setWindowIcon(_icon())
     app.setStyleSheet(theme.stylesheet())
     window = MainWindow()
-    for arg in argv[1:]:
+    for arg in targets:
         if Path(arg).is_dir():
             window.set_folder(str(Path(arg).resolve()))
         elif Path(arg).exists():
             window.open_path(arg)
     window.show()
+    if run:
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(400, window.run_current)
+    if shot:
+        _screenshot_when_ready(window, shot, run)
     return app.exec()
 
 

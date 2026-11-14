@@ -20,6 +20,18 @@ python -m bytebellcode            # or: python -m bytebellcode some_file.py
 ```
 Examples are in the Help menu (`hello.py`, `fix_me.py` with a mistake on purpose, and more).
 
+## Windows
+Build the Windows version (exe, portable zip, and an installer when Inno Setup is installed):
+```powershell
+packaging\windowsuild.ps1
+```
+Result in `dist\`: `ByteBellCode\ByteBellCode.exe`, `ByteBellCode-<version>-windows-portable.zip`, `ByteBellCode-Setup-<version>.exe`.
+The GitHub workflow `windows.yml` does the same and smoke-tests the exe. To run files you need the language tools
+(Python, Node.js, a JDK, MinGW...); when one is missing, ByteBell Code shows the `winget install ...` command.
+The exe is not code-signed yet, so Windows SmartScreen may warn ("More info", "Run anyway").
+
+Flags for scripts and tests: `--version`, `--run` (run the opened file at start), `--screenshot out.png` (save a picture and quit).
+
 ## Tests
 ```bash
 pip install PyQt6 pytest

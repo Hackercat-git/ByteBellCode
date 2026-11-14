@@ -145,3 +145,68 @@ def test_findbar_in_app(qapp):
     assert w.findbar.isHidden()
     w.current().document().setModified(False)   # otherwise close() asks to save and blocks the test
     w.close()
+
+
+# ---- interpreters and platform details ----------------------------------------------------------------
+
+def test_find_python_proves_it_is_python3():
+    runner.forget_tools()
+    found = runner.find_python()
+    assert found and runner._ask_python([found]) == found
+
+
+def test_frozen_exe_does_not_use_itself(monkeypatch):
+    """In a PyInstaller build sys.executable is the editor, so a real interpreter has to be found elsewhere."""
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", "/nonexistent/ByteBellCode.exe")
+    runner.forget_tools()
+    try:
+        found = runner.find_python()
+        assert found and found != "/nonexistent/ByteBellCode.exe"
+    finally:
+        runner.forget_tools()
+
+
+def test_store_stub_is_rejected(monkeypatch):
+    """The Windows Store 'python' stub exits with an error instead of printing a version."""
+    class Stub:
+        returncode, stdout, stderr = 9009, "", "Python was not found; run without arguments to install from the Microsoft Store"
+    monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: Stub())
+    assert runner._ask_python(["python"]) is None
+
+
+def test_missing_python_is_reported(monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, "find_python", lambda: None)
+    assert runner.missing_tool(tmp_path / "a.py") == "python"
+
+
+def test_install_hints_follow_the_platform(monkeypatch):
+    monkeypatch.setattr(runner.os, "name", "nt")
+    assert runner.install_hint("node").startswith("winget install")
+    monkeypatch.setattr(runner.os, "name", "posix")
+    monkeypatch.setattr(runner.sys, "platform", "darwin")
+    assert runner.install_hint("node") == "brew install node"
+    monkeypatch.setattr(runner.sys, "platform", "linux")
+    assert runner.install_hint("node") == "sudo pacman -S nodejs"
+    assert runner.install_hint("unknown-tool") == "your package manager"
+
+
+@pytest.mark.skipif(runner.find_bash() is None, reason="no bash installed")
+def test_bash_script_runs_and_path_uses_forward_slashes(qapp, tmp_path):
+    f = tmp_path / "hi.sh"
+    f.write_text("echo from-bash\n")
+    assert "\\" not in runner.build_steps(f, str(tmp_path))[0][1]
+    out, (code, _, _) = run(qapp, f)
+    assert code == 0 and "from-bash" in out
+
+
+def test_version_and_screenshot_flags(tmp_path):
+    import subprocess
+    env = dict(__import__("os").environ, QT_QPA_PLATFORM="offscreen", BYTEBELLCODE_SETTINGS_DIR=str(tmp_path))
+    root = str(__import__("pathlib").Path(__file__).resolve().parent.parent)
+    v = subprocess.run([sys.executable, "-m", "bytebellcode", "--version"], capture_output=True, text=True, cwd=root, env=env, timeout=60)
+    assert v.stdout.startswith("ByteBell Code ")
+    shot = tmp_path / "s.png"
+    r = subprocess.run([sys.executable, "-m", "bytebellcode", str(EXAMPLES / "fix_me.py"), "--run", "--screenshot", str(shot)],
+                       capture_output=True, text=True, cwd=root, env=env, timeout=90)
+    assert r.returncode == 0 and shot.exists() and shot.stat().st_size > 5000

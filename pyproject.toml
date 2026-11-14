@@ -18,4 +18,4 @@ bytebell-code = "bytebellcode.app:main"
 include = ["bytebellcode*"]
 
 [tool.setuptools.package-data]
-bytebellcode = ["examples/*"]
+bytebellcode = ["examples/*", "assets/*"]
