@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bytebellcode"
+version = "0.1.0"
+description = "ByteBell Code: a simple, friendly code editor with a Learn mode for beginners"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyQt6"]
+license = { text = "GPL-3.0-or-later" }
+
+[project.scripts]
+bytebell-code = "bytebellcode.app:main"
+
+[tool.setuptools.packages.find]
+include = ["bytebellcode*"]
+
+[tool.setuptools.package-data]
+bytebellcode = ["examples/*"]

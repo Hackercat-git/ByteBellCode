@@ -1,0 +1,27 @@
+# Roadmap
+
+## A. Beginners (v0.1, done)
+- [x] Editor, tabs, file tree, run button, input box
+- [x] Learn mode with plain-language errors (Python, JavaScript, C) in English and Dutch
+- [x] Optional local AI explanation
+- [ ] Example projects with exercises ("fix the bug", "make it print 10 numbers")
+- [ ] Find in file with highlight bar, replace, go to line
+- [ ] Session restore (open tabs), font size, light theme
+- [ ] Bracket and quote auto-close
+- [ ] Format on save for Python/JSON
+
+## B. Developers
+- [ ] Git panel: status, diff, commit (Dutch/English messages, no attribution lines)
+- [ ] Search in all files
+- [ ] Language server (LSP): autocomplete, go to definition
+- [ ] Embedded terminal, multi-cursor, split view
+- [ ] Python extensions
+
+## C. Security / CTF
+- [ ] Hex view, base64/rot13/xor helpers
+- [ ] Notes per challenge, snippet library
+- [ ] Warning before committing `.env`, keys, tokens (PassPy link)
+
+## Later
+- [ ] macOS build, Windows installer, signed packages
+- [ ] Rewrite hot paths in C++ only if Python becomes too slow (measure first)
