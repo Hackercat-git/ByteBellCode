@@ -5,9 +5,10 @@
 - [x] Learn mode with plain-language errors (Python, JavaScript, C) in English and Dutch
 - [x] Optional local AI explanation
 - [ ] Example projects with exercises ("fix the bug", "make it print 10 numbers")
-- [ ] Find in file with highlight bar, replace, go to line
-- [ ] Session restore (open tabs), font size, light theme
-- [ ] Bracket and quote auto-close
+- [x] Find and replace bar (Ctrl+F / Ctrl+H), go to line (Ctrl+G)
+- [x] Session restore (open tabs), text size (Ctrl +/-/0)
+- [ ] Light theme
+- [x] Bracket and quote auto-close
 - [ ] Format on save for Python/JSON
 
 ## B. Developers

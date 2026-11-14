@@ -113,3 +113,35 @@ def test_app_untitled_unrunnable_and_tab_reuse(qapp, tmp_path):
 
 def test_python_executable_is_used():
     assert runner.build_steps("x.py", "/tmp")[0][0] == sys.executable
+
+
+def test_session_restored_and_zoom_remembered(qapp, tmp_path):
+    a = tmp_path / "a.py"
+    b = tmp_path / "b.py"
+    a.write_text("print(1)\n")
+    b.write_text("print(2)\n")
+    w = MainWindow()
+    w.open_path(a)
+    w.open_path(b)
+    w.zoom(2)
+    w.close()
+    w2 = MainWindow()
+    assert [w2.tabs.widget(i).path for i in range(w2.tabs.count())] == [str(a.resolve()), str(b.resolve())]
+    assert w2.current().font_size() == 13
+    w2.close()
+
+
+def test_findbar_in_app(qapp):
+    w = MainWindow()
+    w.current().setPlainText("one two one")
+    w.findbar.show_bar(True)
+    assert not w.findbar.isHidden()
+    w.findbar.find_field.setText("one")
+    assert w.findbar.status.text() == "2 matches"
+    w.findbar.replace_field.setText("1")
+    w.findbar.replace_all()
+    assert w.current().toPlainText() == "1 two 1"
+    w.findbar.close_bar()
+    assert w.findbar.isHidden()
+    w.current().document().setModified(False)   # otherwise close() asks to save and blocks the test
+    w.close()

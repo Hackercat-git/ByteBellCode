@@ -1,5 +1,6 @@
 """ByteBell Code main window: tabs, file tree, run button, output panel and Learn mode."""
 import html
+import os
 import sys
 from pathlib import Path
 
@@ -10,17 +11,26 @@ from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QLabel, QLi
                              QWidget)
 
 from . import __version__, ai, explain, runner, theme
-from .editor import CodeEditor
+from .editor import DEFAULT_FONT, CodeEditor
+from .findbar import FindBar
 from .highlight import language_for
 from .i18n import is_dutch, tr
 
 EXAMPLES = Path(__file__).parent / "examples"
 
 
+def make_settings():
+    """Settings store. BYTEBELLCODE_SETTINGS_DIR (used by the tests) puts an ini file there instead of the registry/config dir."""
+    folder = os.environ.get("BYTEBELLCODE_SETTINGS_DIR")
+    if folder:
+        return QSettings(str(Path(folder) / "bytebellcode.ini"), QSettings.Format.IniFormat)
+    return QSettings("ByteBellSoftware", "ByteBellCode")
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.settings = QSettings("ByteBellSoftware", "ByteBellCode")
+        self.settings = make_settings()
         self.setWindowTitle("ByteBell Code")
         self.resize(1180, 760)
         self.runner = runner.Runner(self)
@@ -34,7 +44,15 @@ class MainWindow(QMainWindow):
         self.tabs.setMovable(True)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.update_status)
-        self.setCentralWidget(self.tabs)
+        self.font_size = self.settings.value("font_size", DEFAULT_FONT, type=int)
+        self.findbar = FindBar(self.current)
+        center = QWidget()
+        column = QVBoxLayout(center)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(self.tabs, 1)
+        column.addWidget(self.findbar)
+        self.setCentralWidget(center)
 
         self._build_tree()
         self._build_output()
@@ -43,7 +61,7 @@ class MainWindow(QMainWindow):
 
         folder = self.settings.value("folder", str(Path.home()))
         self.set_folder(folder if Path(folder).is_dir() else str(Path.home()))
-        self.new_file()
+        self.restore_session()
 
     # ------------------------------------------------------------------ construction
     def _build_tree(self):
@@ -113,18 +131,31 @@ class MainWindow(QMainWindow):
         self.act_learn.setChecked(self.settings.value("learn", True, type=bool))
         self.act_ai = self._action(tr("Enable local AI (Ollama)"), self.toggle_ai, None, True)
         self.act_ai.setChecked(self.settings.value("ai", False, type=bool))
-        self.act_find = self._action(tr("Find"), self.find_next, "Ctrl+F")
+        self.act_find = self._action(tr("Find"), lambda: self.findbar.show_bar(False), "Ctrl+F")
+        self.act_replace = self._action(tr("Replace..."), lambda: self.findbar.show_bar(True), "Ctrl+H")
+        self.act_goto = self._action(tr("Go to line..."), self.goto_line, "Ctrl+G")
+        self.act_bigger = self._action(tr("Bigger text"), lambda: self.zoom(1), "Ctrl+=")
+        self.act_bigger2 = self._action(tr("Bigger text"), lambda: self.zoom(1), "Ctrl++")
+        self.act_smaller = self._action(tr("Smaller text"), lambda: self.zoom(-1), "Ctrl+-")
+        self.act_reset_zoom = self._action(tr("Reset text size"), lambda: self.zoom(0), "Ctrl+0")
         self.act_about = self._action(tr("About"), self.about)
 
         bar = self.menuBar()
         m = bar.addMenu(tr("File"))
         for a in (self.act_new, self.act_open, self.act_folder, self.act_save, self.act_save_as, self.act_quit):
             m.addAction(a)
+        m = bar.addMenu(tr("Edit"))
+        for a in (self.act_find, self.act_replace, self.act_goto):
+            m.addAction(a)
         m = bar.addMenu(tr("Run"))
         m.addAction(self.act_run)
         m.addAction(self.act_stop)
         m = bar.addMenu(tr("View"))
         m.addAction(self.act_learn)
+        for a in (self.act_bigger, self.act_smaller, self.act_reset_zoom):
+            m.addAction(a)
+        self.addAction(self.act_bigger2)
+        m.addSeparator()
         m.addAction(self.tree_dock.toggleViewAction())
         m.addAction(self.output_dock.toggleViewAction())
         m = bar.addMenu(tr("Help"))
@@ -168,6 +199,7 @@ class MainWindow(QMainWindow):
             self.tabs.setTabToolTip(i, editor.path or "")
 
     def add_editor(self, editor):
+        editor.set_font_size(self.font_size)
         editor.document().modificationChanged.connect(lambda _m, e=editor: self.refresh_title(e))
         editor.cursorPositionChanged.connect(self.update_status)
         i = self.tabs.addTab(editor, self.tab_title(editor))
@@ -257,6 +289,23 @@ class MainWindow(QMainWindow):
             if self.tabs.count() == 0:
                 self.new_file()
 
+    def restore_session(self):
+        paths = self.settings.value("session", [], type=list)
+        index = self.settings.value("session_index", 0, type=int)
+        for p in paths:
+            if Path(str(p)).is_file():
+                self.open_path(p)
+        if self.tabs.count() == 0:
+            self.new_file()
+        elif 0 <= index < self.tabs.count():
+            self.tabs.setCurrentIndex(index)
+
+    def save_session(self):
+        paths = [self.tabs.widget(i).path for i in range(self.tabs.count()) if self.tabs.widget(i).path]
+        current = self.current()
+        self.settings.setValue("session", paths)
+        self.settings.setValue("session_index", paths.index(current.path) if current is not None and current.path in paths else 0)
+
     def closeEvent(self, event):
         for i in range(self.tabs.count()):
             self.tabs.setCurrentIndex(i)
@@ -264,21 +313,24 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self.runner.stop()
+        self.save_session()
         event.accept()
 
-    def find_next(self):
-        from PyQt6.QtWidgets import QInputDialog
+    def goto_line(self):
         editor = self.current()
         if editor is None:
             return
-        text, ok = QInputDialog.getText(self, tr("Find"), tr("Find"), text=self.settings.value("find", ""))
-        if ok and text:
-            self.settings.setValue("find", text)
-            if not editor.find(text):
-                cursor = editor.textCursor()
-                cursor.movePosition(cursor.MoveOperation.Start)
-                editor.setTextCursor(cursor)
-                editor.find(text)
+        from PyQt6.QtWidgets import QInputDialog
+        n, ok = QInputDialog.getInt(self, tr("Go to line"), tr("Go to line"), editor.textCursor().blockNumber() + 1,
+                                    1, max(1, editor.blockCount()))
+        if ok:
+            editor.goto_line(n)
+
+    def zoom(self, step):
+        self.font_size = DEFAULT_FONT if step == 0 else max(8, min(32, self.font_size + step))
+        self.settings.setValue("font_size", self.font_size)
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).set_font_size(self.font_size)
 
     # ------------------------------------------------------------------ running
     def append_output(self, text, is_error):

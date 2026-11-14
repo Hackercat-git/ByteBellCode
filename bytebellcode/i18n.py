@@ -24,7 +24,11 @@ NL = {
     "Could not save {name}: {err}": "Kon {name} niet opslaan: {err}",
     "ByteBell Code: a simple, friendly code editor.\nEverything runs on your own computer.":
         "ByteBell Code: een eenvoudige, vriendelijke code-editor.\nAlles draait op je eigen computer.",
-    "Find": "Zoeken", "Find next": "Volgende zoeken", "Edit": "Bewerken",
+    "Find": "Zoeken", "Find next": "Volgende zoeken", "Edit": "Bewerken", "Replace": "Vervangen",
+    "Replace all": "Alles vervangen", "Previous": "Vorige", "Next": "Volgende", "Match case": "Hoofdletters",
+    "No matches": "Geen resultaten", "{n} matches": "{n} resultaten", "{n} replaced": "{n} vervangen",
+    "Replace...": "Vervangen...", "Go to line...": "Ga naar regel...", "Go to line": "Ga naar regel",
+    "Bigger text": "Grotere tekst", "Smaller text": "Kleinere tekst", "Reset text size": "Tekstgrootte herstellen",
     "What went wrong": "Wat ging er mis", "Try this": "Probeer dit",
     "Problem report": "Probleem",
 }

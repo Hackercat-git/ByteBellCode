@@ -58,3 +58,66 @@ def test_error_line_marker_clears_on_edit(qapp):
     assert e.error_line == 2 and e.textCursor().blockNumber() == 1
     e.insertPlainText("z")
     assert e.error_line is None
+
+
+def type_text(editor, text):
+    for ch in text:
+        QTest.keyClicks(editor, ch)
+
+
+def test_auto_close_and_type_over(qapp):
+    e = CodeEditor()
+    type_text(e, "print(")
+    assert e.toPlainText() == "print()"
+    type_text(e, ")")
+    assert e.toPlainText() == "print()" and e.textCursor().position() == 7
+
+
+def test_quotes_pair_but_not_in_words(qapp):
+    e = CodeEditor()
+    type_text(e, 'a = "')
+    assert e.toPlainText() == 'a = ""'
+    f = CodeEditor()
+    type_text(f, "don't")
+    assert f.toPlainText() == "don't"
+
+
+def test_backspace_removes_empty_pair(qapp):
+    e = CodeEditor()
+    type_text(e, "[")
+    assert e.toPlainText() == "[]"
+    QTest.keyClick(e, Qt.Key.Key_Backspace)
+    assert e.toPlainText() == ""
+
+
+def test_selection_is_wrapped(qapp):
+    e = CodeEditor()
+    e.setPlainText("word")
+    e.selectAll()
+    type_text(e, "(")
+    assert e.toPlainText() == "(word)"
+
+
+def test_enter_between_braces(qapp):
+    e = CodeEditor()
+    type_text(e, "if x {")
+    QTest.keyClick(e, Qt.Key.Key_Return)
+    assert e.toPlainText() == "if x {\n    \n}"
+    assert e.textCursor().blockNumber() == 1
+
+
+def test_find_replace_goto_and_font(qapp):
+    e = CodeEditor()
+    e.setPlainText("Foo foo\nbar FOO\n")
+    assert e.count_matches("foo") == 3 and e.count_matches("foo", case=True) == 1
+    assert e.find_text("foo") and e.textCursor().selectedText().lower() == "foo"
+    assert e.find_text("zzz") is False
+    assert e.replace_all("foo", "x") == 3
+    assert e.toPlainText() == "x x\nbar x\n"
+    e.document().undo()
+    assert e.toPlainText() == "Foo foo\nbar FOO\n"            # one undo step
+    e.goto_line(2)
+    assert e.textCursor().blockNumber() == 1
+    e.goto_line(99)
+    assert e.textCursor().blockNumber() == e.blockCount() - 1
+    assert e.set_font_size(100) == 32 and e.set_font_size(1) == 8

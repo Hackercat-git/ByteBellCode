@@ -5,8 +5,8 @@ for everyday work. Everything runs on your own computer: no account, no server, 
 
 Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux and Windows.
 
-## What it does (v0.1)
-- Tabs, file tree, line numbers, auto-indent, syntax colours (Python, JavaScript, Java, C/C++, Bash, JSON)
+## What it does (v0.2)
+- Tabs (restored next time), file tree, line numbers, auto-indent, auto-close brackets and quotes, find/replace, go to line, text size, syntax colours (Python, JavaScript, Java, C/C++, Bash, JSON)
 - **Run button (F5)** for Python, JavaScript (Node), Bash, Java, C, C++ and Go; type answers to `input()` in the box under the output
 - **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked in red.
   Works offline, no AI needed. Covers common Python, JavaScript and C errors.

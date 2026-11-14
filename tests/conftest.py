@@ -19,6 +19,13 @@ def qapp():
 
 
 @pytest.fixture(autouse=True)
+def isolated_settings(tmp_path, monkeypatch):
+    """Every test gets its own empty settings file, so sessions and options never leak between tests (or into yours)."""
+    monkeypatch.setenv("BYTEBELLCODE_SETTINGS_DIR", str(tmp_path))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def english():
     i18n.set_dutch(False)
     yield
