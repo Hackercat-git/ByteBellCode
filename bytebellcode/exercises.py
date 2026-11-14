@@ -1,0 +1,106 @@
+"""Small Python exercises with an automatic check. Pure logic, no Qt: the dialog is in exercises_ui.py.
+
+Each exercise: a starter file, and test cases (input typed to the program, expected output). A solution passes when
+its output matches for every case (trailing spaces and blank lines at the end are ignored)."""
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Exercise:
+    id: str
+    title: str
+    title_nl: str
+    text: str
+    text_nl: str
+    starter: str
+    cases: list = field(default_factory=list)   # [(stdin text, expected stdout text), ...]
+
+
+EXERCISES = [
+    Exercise("hello", "Say hello", "Zeg hallo",
+             "Make the program print exactly: Hello, world!",
+             "Laat het programma precies dit afdrukken: Hello, world!",
+             "# Print the text Hello, world!\n", [("", "Hello, world!")]),
+    Exercise("sum", "Add two numbers", "Twee getallen optellen",
+             "Read two whole numbers (one per line) and print their sum.\nExample: 3 and 4 gives 7.",
+             "Lees twee gehele getallen (een per regel) en druk de som af.\nVoorbeeld: 3 en 4 geeft 7.",
+             "a = int(input())\nb = int(input())\n# print the sum\n",
+             [("3\n4\n", "7"), ("10\n-2\n", "8"), ("0\n0\n", "0")]),
+    Exercise("count", "Count to ten", "Tel tot tien",
+             "Print the numbers 1 to 10, each on its own line.",
+             "Druk de getallen 1 tot en met 10 af, elk op een eigen regel.",
+             "# hint: for i in range(1, 11):\n", [("", "\n".join(str(i) for i in range(1, 11)))]),
+    Exercise("evenodd", "Even or odd", "Even of oneven",
+             "Read a whole number. Print even if it is even, otherwise odd.",
+             "Lees een geheel getal. Druk even af als het even is, anders odd.",
+             "n = int(input())\n# hint: n % 2 gives the remainder of n divided by 2\n",
+             [("4\n", "even"), ("7\n", "odd"), ("0\n", "even")]),
+    Exercise("max3", "Biggest of three", "Grootste van drie",
+             "Read three whole numbers (one per line) and print the biggest.",
+             "Lees drie gehele getallen (een per regel) en druk het grootste af.",
+             "a = int(input())\nb = int(input())\nc = int(input())\n",
+             [("1\n5\n3\n", "5"), ("9\n2\n4\n", "9"), ("-1\n-5\n-3\n", "-1")]),
+    Exercise("reverse", "Reverse a word", "Een woord omdraaien",
+             "Read a word and print it backwards. Example: cat gives tac.",
+             "Lees een woord en druk het achterstevoren af. Voorbeeld: kat geeft tak.",
+             "word = input()\n# hint: word[::-1]\n", [("cat\n", "tac"), ("python\n", "nohtyp"), ("a\n", "a")]),
+    Exercise("vowels", "Count the vowels", "Tel de klinkers",
+             "Read a sentence and print how many vowels (a, e, i, o, u) it has. Capitals count too.",
+             "Lees een zin en druk af hoeveel klinkers (a, e, i, o, u) hij heeft. Hoofdletters tellen mee.",
+             "text = input()\n", [("hello\n", "2"), ("Python\n", "1"), ("AEIOU xyz\n", "5")]),
+    Exercise("factorial", "Factorial", "Faculteit",
+             "Read a number n and print n! (1 * 2 * ... * n). 0! is 1. Example: 5 gives 120.",
+             "Lees een getal n en druk n! af (1 * 2 * ... * n). 0! is 1. Voorbeeld: 5 geeft 120.",
+             "n = int(input())\n", [("5\n", "120"), ("0\n", "1"), ("1\n", "1"), ("10\n", "3628800")]),
+    Exercise("fizzbuzz", "FizzBuzz", "FizzBuzz",
+             "Print 1 to 15. For multiples of 3 print Fizz, of 5 print Buzz, of both print FizzBuzz.",
+             "Druk 1 tot en met 15 af. Bij veelvouden van 3 Fizz, van 5 Buzz, van beide FizzBuzz.",
+             "# hint: check 15 first\n",
+             [("", "\n".join("FizzBuzz" if i % 15 == 0 else "Fizz" if i % 3 == 0 else "Buzz" if i % 5 == 0 else str(i)
+                              for i in range(1, 16)))]),
+    Exercise("findbug", "Find the bug", "Vind de fout",
+             "This program should print the sum of 1 to 5 (15), but it prints something else. Fix it.",
+             "Dit programma moet de som van 1 tot en met 5 (15) afdrukken, maar doet iets anders. Repareer het.",
+             "total = 0\nfor i in range(1, 5):\n    total = total + i\nprint(total)\n", [("", "15")]),
+]
+
+BY_ID = {e.id: e for e in EXERCISES}
+
+
+def normalize(text):
+    return "\n".join(line.rstrip() for line in text.strip().splitlines())
+
+
+def prepare(exercise, base_dir):
+    """Create the starter file (never overwrites the learner's work) and return its path."""
+    folder = Path(base_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{exercise.id}.py"
+    if not path.exists():
+        path.write_text(exercise.starter, encoding="utf-8", newline="\n")
+    return path
+
+
+def check(exercise, path, python=None, timeout=8):
+    """Run the learner's file for every test case. Returns (passed, results); results = list of dicts with
+    ok, input, expected, got, error."""
+    python = python or sys.executable
+    results = []
+    for stdin, expected in exercise.cases:
+        item = {"ok": False, "input": stdin, "expected": expected, "got": "", "error": ""}
+        try:
+            run = subprocess.run([python, "-u", str(path)], input=stdin, capture_output=True, text=True,
+                                 timeout=timeout, encoding="utf-8", errors="replace",
+                                 creationflags=0x08000000 if sys.platform == "win32" else 0)
+            item["got"] = run.stdout
+            item["error"] = run.stderr.strip()
+            item["ok"] = run.returncode == 0 and normalize(run.stdout) == normalize(expected)
+        except subprocess.TimeoutExpired:
+            item["error"] = "timeout"
+        except OSError as e:
+            item["error"] = str(e)
+        results.append(item)
+    return all(r["ok"] for r in results), results

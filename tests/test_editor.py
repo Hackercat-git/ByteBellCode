@@ -121,3 +121,73 @@ def test_find_replace_goto_and_font(qapp):
     e.goto_line(99)
     assert e.textCursor().blockNumber() == e.blockCount() - 1
     assert e.set_font_size(100) == 32 and e.set_font_size(1) == 8
+
+
+def test_toggle_comment_python_and_c(qapp):
+    e = CodeEditor("x.py")
+    e.setPlainText("a = 1\n    b = 2\n\nc = 3")
+    e.selectAll()
+    e.toggle_comment()
+    assert e.toPlainText() == "# a = 1\n#     b = 2\n\n# c = 3"
+    e.selectAll()
+    e.toggle_comment()
+    assert e.toPlainText() == "a = 1\n    b = 2\n\nc = 3"
+    c = CodeEditor("x.c")
+    c.setPlainText("int a;")
+    c.toggle_comment()
+    assert c.toPlainText() == "// int a;"
+    t = CodeEditor("notes.txt")
+    t.setPlainText("hello")
+    assert t.toggle_comment() is False and t.toPlainText() == "hello"
+
+
+def test_changed_line_marks(qapp, tmp_path):
+    f = tmp_path / "a.py"
+    f.write_text("one\ntwo\nthree\n")
+    e = CodeEditor()
+    e.load(f)
+    e.recompute_changes()
+    assert e.changed_lines == set()
+    e.setPlainText("one\nTWO\nthree\nfour\n")
+    e.recompute_changes()
+    assert e.changed_lines == {2, 4}
+    e.save()
+    assert e.changed_lines == set()
+
+
+def test_error_word_gets_a_wavy_underline(qapp):
+    e = CodeEditor("x.py")
+    e.setPlainText("total = 1\nprint(totl)\n")
+    e.mark_error(2, "totl")
+    waves = [s for s in e.extraSelections() if s.format.underlineStyle() != s.format.UnderlineStyle.NoUnderline]
+    assert len(waves) == 1 and waves[0].cursor.selectedText() == "totl"
+    e.mark_error(2, "missing")
+    assert not [s for s in e.extraSelections() if s.format.underlineStyle() != s.format.UnderlineStyle.NoUnderline]
+
+
+def test_huge_file_has_no_colours_but_keeps_language(qapp, tmp_path):
+    from bytebellcode import editor as editor_module
+    f = tmp_path / "big.py"
+    f.write_text("x = 1\n" * 10)
+    old = editor_module.BIG_FILE
+    editor_module.BIG_FILE = 20
+    try:
+        e = CodeEditor()
+        e.load(f)
+        assert e.too_big and e.language == "python" and e.highlighter.language is None
+    finally:
+        editor_module.BIG_FILE = old
+
+
+def test_light_theme_switches_colours(qapp):
+    from bytebellcode import theme
+    e = CodeEditor("x.py")
+    theme.set_mode("light")
+    try:
+        e.refresh_theme()
+        assert theme.BG == "#FFFFFF" and e.highlighter.formats["keyword"].foreground().color().name() == "#006c84"
+        assert "#FFFFFF" in theme.stylesheet()
+    finally:
+        theme.set_mode("dark")
+    e.refresh_theme()
+    assert e.highlighter.formats["keyword"].foreground().color().name() == "#00e5ff"

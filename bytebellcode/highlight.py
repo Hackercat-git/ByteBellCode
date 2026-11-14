@@ -4,23 +4,13 @@ from pathlib import Path
 
 from PyQt6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 
-from .theme import SYNTAX
+from . import theme
 
-_PY_KW = ("False None True and as assert async await break class continue def del elif else except finally for from "
-          "global if import in is lambda nonlocal not or pass raise return try while with yield self print").split()
-_JS_KW = ("async await break case catch class const continue debugger default delete do else export extends false "
-          "finally for function if import in instanceof let new null of return static super switch this throw true try "
-          "typeof undefined var void while with yield console").split()
-_JAVA_KW = ("abstract assert boolean break byte case catch char class const continue default do double else enum "
-            "extends final finally float for if implements import instanceof int interface long new null package "
-            "private protected public return short static super switch this throw throws true false try void while "
-            "String System").split()
-_C_KW = ("auto break case char const continue default do double else enum extern float for goto if inline int long "
-         "register return short signed sizeof static struct switch typedef union unsigned void volatile while "
-         "class namespace new delete template using public private protected bool true false nullptr include define "
-         "printf scanf").split()
-_SH_KW = ("if then else elif fi for while until do done case esac in function select return exit export local echo "
-          "read cd set unset source true false").split()
+_PY_KW = ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "self", "print"]
+_JS_KW = ["async", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "export", "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "let", "new", "null", "of", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield", "console"]
+_JAVA_KW = ["abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "if", "implements", "import", "instanceof", "int", "interface", "long", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "this", "throw", "throws", "true", "false", "try", "void", "while", "String", "System"]
+_C_KW = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "class", "namespace", "new", "delete", "template", "using", "public", "private", "protected", "bool", "true", "false", "nullptr", "include", "define", "printf", "scanf"]
+_SH_KW = ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "select", "return", "exit", "export", "local", "echo", "read", "cd", "set", "unset", "source", "true", "false"]
 
 _STR = [r'"(?:\\.|[^"\\])*"', r"'(?:\\.|[^'\\])*'"]
 _NUM = r"\b(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?)\b"
@@ -62,7 +52,7 @@ def language_for(path):
 
 def _fmt(name):
     f = QTextCharFormat()
-    f.setForeground(QColor(SYNTAX[name]))
+    f.setForeground(QColor(theme.SYNTAX[name]))
     if name == "keyword":
         f.setFontWeight(QFont.Weight.DemiBold)
     if name == "comment":
@@ -73,11 +63,16 @@ def _fmt(name):
 class Highlighter(QSyntaxHighlighter):
     def __init__(self, document, language=None):
         super().__init__(document)
-        self.formats = {n: _fmt(n) for n in SYNTAX}
+        self.formats = {n: _fmt(n) for n in theme.SYNTAX}
         self.language = None
         self.rules = []
         self.blocks = []
         self.set_language(language)
+
+    def refresh_colors(self):
+        """Pick up a new theme (dark/light) and repaint."""
+        self.formats = {n: _fmt(n) for n in theme.SYNTAX}
+        self.rehighlight()
 
     def set_language(self, language):
         self.language = language if language in LANGUAGES else None

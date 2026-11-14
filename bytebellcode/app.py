@@ -4,17 +4,19 @@ import os
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QDir, QSettings, Qt
+from PyQt6.QtCore import QDir, QFile, QFileSystemWatcher, QSettings, Qt
 from PyQt6.QtGui import QAction, QFileSystemModel, QKeySequence
-from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMainWindow,
-                             QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QVBoxLayout,
+from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel, QLineEdit, QMainWindow,
+                             QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QVBoxLayout,
                              QWidget)
 
-from . import __version__, ai, explain, runner, theme
+from . import __version__, ai, explain, runner, secrets_scan, theme
 from .editor import DEFAULT_FONT, CodeEditor
 from .findbar import FindBar
-from .highlight import language_for
+from .gitpanel import GitPanel
 from .i18n import is_dutch, tr
+from .searchpanel import SearchPanel
+from .terminal import TerminalPanel
 
 EXAMPLES = Path(__file__).parent / "examples"
 
@@ -44,6 +46,7 @@ class MainWindow(QMainWindow):
         self.tabs.setMovable(True)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.update_status)
+        self.tabs.currentChanged.connect(self.sync_git)
         self.font_size = self.settings.value("font_size", DEFAULT_FONT, type=int)
         self.findbar = FindBar(self.current)
         center = QWidget()
@@ -56,6 +59,7 @@ class MainWindow(QMainWindow):
 
         self._build_tree()
         self._build_output()
+        self._build_panels()
         self._build_actions()
         self.statusBar().showMessage("")
 
@@ -76,6 +80,10 @@ class MainWindow(QMainWindow):
         self.tree.setHeaderHidden(True)
         self.tree.doubleClicked.connect(lambda idx: self.open_path(self.model.filePath(idx))
                                         if not self.model.isDir(idx) else None)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self.tree_menu)
+        self.watcher = QFileSystemWatcher(self)
+        self.watcher.fileChanged.connect(self.file_changed)
         dock = QDockWidget(tr("Files"))
         dock.setWidget(self.tree)
         dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
@@ -110,6 +118,98 @@ class MainWindow(QMainWindow):
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
         self.output_dock = dock
 
+    def _tab_dock(self, title, widget):
+        dock = QDockWidget(title)
+        dock.setWidget(widget)
+        dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
+        self.tabifyDockWidget(self.output_dock, dock)
+        dock.hide()
+        return dock
+
+    def _build_panels(self):
+        """Git, Search and Terminal share the bottom area with Output (as tabs) and are hidden until asked for."""
+        self.git_panel = GitPanel(self)
+        self.search_panel = SearchPanel(self)
+        self.terminal = TerminalPanel()
+        self.git_dock = self._tab_dock(tr("Git"), self.git_panel)
+        self.search_dock = self._tab_dock(tr("Search"), self.search_panel)
+        self.terminal_dock = self._tab_dock(tr("Terminal"), self.terminal)
+        self.output_dock.raise_()
+
+    def show_dock(self, dock):
+        dock.show()
+        dock.raise_()
+
+    def show_search(self):
+        self.show_dock(self.search_dock)
+        editor = self.current()
+        if editor is not None and editor.textCursor().hasSelection():
+            text = editor.textCursor().selectedText()
+            if "\u2029" not in text:
+                self.search_panel.query.setText(text)
+        self.search_panel.focus_query()
+
+    def show_git(self):
+        self.show_dock(self.git_dock)
+        self.sync_git()
+
+    def show_terminal(self):
+        self.show_dock(self.terminal_dock)
+        self.terminal.input.setFocus()
+
+    def sync_git(self, *_):
+        if not hasattr(self, "git_panel"):
+            return
+        editor = self.current()
+        self.git_panel.set_repo(editor.path if editor is not None and editor.path else self.settings.value("folder", ""))
+
+    def open_at(self, path, line):
+        editor = self.open_path(path)
+        if editor is not None:
+            editor.goto_line(line)
+        return editor
+
+    def show_tools(self):
+        from .tools_ui import ToolsDialog
+        ToolsDialog(self).exec()
+
+    def open_hex(self, path=None):
+        """Show a file as a hex dump (first 256 KB) in a read-only tab."""
+        from . import tools
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, tr("Hex view..."), self.settings.value("folder", str(Path.home())))
+        if not path:
+            return None
+        try:
+            with open(path, "rb") as f:
+                data = f.read(262144)
+        except OSError as e:
+            QMessageBox.warning(self, "ByteBell Code", tr("Could not open {name}: {err}").format(name=Path(path).name, err=e))
+            return None
+        editor = CodeEditor()
+        editor.setPlainText(tools.hexdump(data))
+        editor.document().setModified(False)
+        editor.setReadOnly(True)
+        editor.display_name = Path(path).name + " (hex)"
+        return self.add_editor(editor)
+
+    def _check_secrets(self, editor):
+        """After a save: warn (never block) when the file looks like it holds a password, key or token."""
+        if not editor.path or editor.document().characterCount() > 500_000:
+            return
+        notes = []
+        if secrets_scan.risky_filenames([editor.path]):
+            notes.append(tr("The name of this file suggests it holds secrets."))
+        hits = secrets_scan.scan_text(editor.toPlainText())
+        if hits:
+            notes.append(tr("Line {n} looks like a secret ({what}).").format(n=hits[0][0], what=hits[0][1]))
+        if notes:
+            text = " ".join(notes) + " " + tr("Keep secrets out of Git: put them in a .env file that is listed in .gitignore.")
+            self.statusBar().showMessage(text, 12000)
+            self.card.setText(html.escape("\u26A0 " + text))
+            self.card.show()
+
     def _action(self, text, slot, shortcut=None, checkable=False):
         act = QAction(text, self)
         act.triggered.connect(slot)
@@ -141,26 +241,43 @@ class MainWindow(QMainWindow):
         self.act_smaller = self._action(tr("Smaller text"), lambda: self.zoom(-1), "Ctrl+-")
         self.act_reset_zoom = self._action(tr("Reset text size"), lambda: self.zoom(0), "Ctrl+0")
         self.act_about = self._action(tr("About"), self.about)
+        self.act_light = self._action(tr("Light theme"), self.toggle_light, None, True)
+        self.act_light.setChecked(theme.MODE == "light")
+        self.act_exercises = self._action(tr("Exercises..."), self.show_exercises)
+        self.act_search = self._action(tr("Search in files..."), self.show_search, "Ctrl+Shift+F")
+        self.act_git = self._action(tr("Git"), self.show_git, "Ctrl+Shift+G")
+        self.act_terminal = self._action(tr("Terminal"), self.show_terminal, "Ctrl+`")
+        self.act_tools = self._action(tr("Security tools..."), self.show_tools)
+        self.act_hex = self._action(tr("Hex view..."), self.open_hex)
+        self.act_complete = self._action(tr("Complete word"), lambda: self.current() and self.current().complete())
+        self.act_comment = self._action(tr("Toggle comment"), lambda: self.current() and self.current().toggle_comment(), "Ctrl+/")
 
         bar = self.menuBar()
         m = bar.addMenu(tr("File"))
         for a in (self.act_new, self.act_open, self.act_folder, self.act_save, self.act_save_as, self.act_quit):
             m.addAction(a)
         m = bar.addMenu(tr("Edit"))
-        for a in (self.act_find, self.act_replace, self.act_goto):
+        for a in (self.act_find, self.act_replace, self.act_goto, self.act_search, self.act_comment, self.act_complete):
+            m.addAction(a)
+        m = bar.addMenu(tr("Tools"))
+        for a in (self.act_git, self.act_terminal, self.act_tools, self.act_hex):
             m.addAction(a)
         m = bar.addMenu(tr("Run"))
         m.addAction(self.act_run)
         m.addAction(self.act_stop)
         m = bar.addMenu(tr("View"))
         m.addAction(self.act_learn)
+        m.addAction(self.act_light)
         for a in (self.act_bigger, self.act_smaller, self.act_reset_zoom):
             m.addAction(a)
         self.addAction(self.act_bigger2)
         m.addSeparator()
         m.addAction(self.tree_dock.toggleViewAction())
         m.addAction(self.output_dock.toggleViewAction())
+        for dock in (self.git_dock, self.search_dock, self.terminal_dock):
+            m.addAction(dock.toggleViewAction())
         m = bar.addMenu(tr("Help"))
+        m.addAction(self.act_exercises)
         ex = m.addMenu(tr("Examples"))
         for p in sorted(EXAMPLES.glob("*")):
             if p.is_file():
@@ -191,7 +308,7 @@ class MainWindow(QMainWindow):
         return self.tabs.currentWidget()
 
     def tab_title(self, editor):
-        name = Path(editor.path).name if editor.path else tr("Untitled")
+        name = getattr(editor, "display_name", None) or (Path(editor.path).name if editor.path else tr("Untitled"))
         return name + (" •" if editor.document().isModified() else "")
 
     def refresh_title(self, editor):
@@ -207,7 +324,109 @@ class MainWindow(QMainWindow):
         i = self.tabs.addTab(editor, self.tab_title(editor))
         self.tabs.setCurrentIndex(i)
         editor.setFocus()
+        self._watch(editor)
         return editor
+
+    # ------------------------------------------------------------------ files changing outside the editor
+    def _watch(self, editor):
+        if editor.path and editor.path not in self.watcher.files():
+            self.watcher.addPath(editor.path)
+
+    def file_changed(self, path):
+        """The file was changed by another program: reload it when there are no unsaved edits, otherwise tell the user."""
+        editor = next((self.tabs.widget(i) for i in range(self.tabs.count()) if self.tabs.widget(i).path == path), None)
+        if editor is None:
+            return
+        if not os.path.exists(path):
+            self.statusBar().showMessage(tr("{name} was deleted on disk").format(name=Path(path).name), 8000)
+            return
+        self.watcher.addPath(path)        # editors that replace the file (save-by-rename) drop the watch
+        try:
+            if os.path.getmtime(path) == editor.mtime:
+                return                    # that was our own save
+        except OSError:
+            return
+        if editor.document().isModified():
+            self.statusBar().showMessage(tr("{name} changed on disk; you have unsaved changes here").format(name=Path(path).name), 8000)
+            return
+        cursor = editor.textCursor().position()
+        editor.load(path)
+        moved = editor.textCursor()
+        moved.setPosition(min(cursor, editor.document().characterCount() - 1))
+        editor.setTextCursor(moved)
+        self.statusBar().showMessage(tr("{name} reloaded: it changed on disk").format(name=Path(path).name), 8000)
+
+    # ------------------------------------------------------------------ file tree menu
+    def tree_menu(self, pos):
+        idx = self.tree.indexAt(pos)
+        target = Path(self.model.filePath(idx)) if idx.isValid() else Path(self.model.rootPath())
+        folder = target if target.is_dir() else target.parent
+        menu = QMenu(self)
+        menu.addAction(tr("New file...")).triggered.connect(lambda: self.create_in(folder, False))
+        menu.addAction(tr("New folder...")).triggered.connect(lambda: self.create_in(folder, True))
+        if idx.isValid():
+            menu.addAction(tr("Rename...")).triggered.connect(lambda: self.rename_path(target))
+            menu.addAction(tr("Move to trash")).triggered.connect(lambda: self.trash_path(target))
+        menu.exec(self.tree.viewport().mapToGlobal(pos))
+
+    def create_in(self, folder, is_dir):
+        name, ok = QInputDialog.getText(self, tr("New folder...") if is_dir else tr("New file..."), tr("Name"))
+        name = name.strip()
+        if not ok or not name or "/" in name or "\\" in name or name in (".", ".."):
+            return None
+        path = folder / name
+        if path.exists():
+            QMessageBox.warning(self, "ByteBell Code", tr("{name} already exists").format(name=name))
+            return None
+        try:
+            path.mkdir() if is_dir else path.write_text("", encoding="utf-8")
+        except OSError as e:
+            QMessageBox.warning(self, "ByteBell Code", str(e))
+            return None
+        if not is_dir:
+            self.open_path(path)
+        return path
+
+    def rename_path(self, target, new_name=None):
+        if new_name is None:
+            new_name, ok = QInputDialog.getText(self, tr("Rename..."), tr("Name"), text=target.name)
+            if not ok:
+                return None
+        new_name = new_name.strip()
+        if not new_name or "/" in new_name or "\\" in new_name or new_name == target.name:
+            return None
+        new = target.with_name(new_name)
+        if new.exists():
+            QMessageBox.warning(self, "ByteBell Code", tr("{name} already exists").format(name=new_name))
+            return None
+        try:
+            target.rename(new)
+        except OSError as e:
+            QMessageBox.warning(self, "ByteBell Code", str(e))
+            return None
+        for i in range(self.tabs.count()):          # keep open tabs pointing at the renamed file or folder
+            ed = self.tabs.widget(i)
+            if ed.path and Path(ed.path).is_relative_to(target):
+                ed.set_path(str(new / Path(ed.path).relative_to(target)))
+                self.refresh_title(ed)
+        return new
+
+    def trash_path(self, target, confirm=True):
+        """Nothing is deleted for good: files go to the recycle bin / trash."""
+        if confirm:
+            ask = QMessageBox.question(self, "ByteBell Code", tr("Move {name} to the trash?").format(name=target.name))
+            if ask != QMessageBox.StandardButton.Yes:
+                return False
+        if not QFile.moveToTrash(str(target)) or target.exists():   # some systems report success without moving (no trash on that disk)
+            QMessageBox.warning(self, "ByteBell Code", tr("Could not move {name} to the trash").format(name=target.name))
+            return False
+        for i in reversed(range(self.tabs.count())):
+            ed = self.tabs.widget(i)
+            if ed.path and Path(ed.path).is_relative_to(target) and not ed.document().isModified():
+                self.tabs.removeTab(i)
+        if self.tabs.count() == 0:
+            self.new_file()
+        return True
 
     def new_file(self):
         return self.add_editor(CodeEditor())
@@ -226,6 +445,10 @@ class MainWindow(QMainWindow):
         self.settings.setValue("folder", folder)
         self.model.setRootPath(folder)
         self.tree.setRootIndex(self.model.index(folder))
+        if hasattr(self, "search_panel"):
+            self.search_panel.set_root(folder)
+            self.terminal.set_cwd(folder)
+            self.sync_git()
 
     def open_path(self, path):
         path = str(Path(path).resolve())
@@ -269,6 +492,9 @@ class MainWindow(QMainWindow):
             return False
         self.refresh_title(editor)
         self.update_status()
+        self._watch(editor)
+        self._check_secrets(editor)
+        self.sync_git()
         return True
 
     def maybe_save(self, editor):
@@ -406,7 +632,7 @@ class MainWindow(QMainWindow):
                           f"{html.escape(result.text)}")
         self.card.show()
         if result.line:
-            editor.mark_error(result.line)
+            editor.mark_error(result.line, result.word)
         if self.act_ai.isChecked():
             self.ask_button.show()
 
@@ -416,6 +642,18 @@ class MainWindow(QMainWindow):
         self.settings.setValue("learn", on)
         if not on:
             self.card.hide()
+
+    def toggle_light(self):
+        light = self.act_light.isChecked()
+        self.settings.setValue("light", light)
+        theme.set_mode("light" if light else "dark")
+        QApplication.instance().setStyleSheet(theme.stylesheet())
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).refresh_theme()
+
+    def show_exercises(self):
+        from .exercises_ui import ExercisesDialog
+        ExercisesDialog(self).exec()
 
     def toggle_ai(self):
         self.settings.setValue("ai", self.act_ai.isChecked())
@@ -457,6 +695,37 @@ class MainWindow(QMainWindow):
                                 tr("ByteBell Code: a simple, friendly code editor.\nEverything runs on your own computer."))
 
 
+def crash_log_path():
+    from PyQt6.QtCore import QStandardPaths
+    folder = os.environ.get("BYTEBELLCODE_SETTINGS_DIR")
+    if folder:
+        return Path(folder) / "crash.log"
+    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    return Path(base or Path.home() / ".bytebellcode") / "crash.log"
+
+
+def install_crash_log():
+    """An unexpected error writes a crash log (no personal data) and shows where it is, instead of vanishing silently."""
+    import datetime
+    import traceback
+
+    def hook(kind, value, tb):
+        text = "".join(traceback.format_exception(kind, value, tb))
+        path = crash_log_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(f"--- ByteBell Code {__version__} {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n")
+        except OSError:
+            pass
+        sys.__excepthook__(kind, value, tb)
+        if QApplication.instance() is not None:
+            QMessageBox.critical(None, "ByteBell Code", tr("Something went wrong inside ByteBell Code.") + "\n\n"
+                                 + tr("Details were saved in: {path}").format(path=path) + "\n\n" + text.strip().splitlines()[-1])
+
+    sys.excepthook = hook
+
+
 def _icon():
     from PyQt6.QtGui import QIcon
     path = Path(__file__).parent / "assets" / "icon.png"
@@ -494,6 +763,9 @@ def main(argv=None):
     shot, run, targets = None, False, []
     it = iter(argv[1:])
     for arg in it:
+        if arg == "--selftest":
+            from . import selftest
+            return selftest.main(next(it, "selftest.txt"))
         if arg == "--screenshot":
             shot = next(it, None)
         elif arg == "--run":
@@ -509,7 +781,9 @@ def main(argv=None):
     app = QApplication(argv[:1])
     app.setApplicationName("ByteBell Code")
     app.setWindowIcon(_icon())
+    theme.set_mode("light" if make_settings().value("light", False, type=bool) else "dark")
     app.setStyleSheet(theme.stylesheet())
+    install_crash_log()
     window = MainWindow()
     for arg in targets:
         if Path(arg).is_dir():

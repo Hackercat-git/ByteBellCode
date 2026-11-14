@@ -18,6 +18,13 @@ jobs:
       - name: Build exe, portable zip and installer
         shell: pwsh
         run: packaging/windows/build.ps1
+      - name: Self-test the built exe (every module present, basic jobs work)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\ByteBellCode\ByteBellCode.exe -ArgumentList '--selftest',"$env:RUNNER_TEMP\selftest.txt" -PassThru
+          $p | Wait-Process -Timeout 90
+          Get-Content "$env:RUNNER_TEMP\selftest.txt"
+          if ($p.ExitCode -ne 0) { throw 'selftest failed' }
       - name: Smoke test the built exe (starts, runs an example, takes a screenshot)
         shell: pwsh
         run: |

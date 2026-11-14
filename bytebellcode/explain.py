@@ -11,6 +11,7 @@ class Explanation:
     text: str           # plain-language explanation
     line: "int | None"  # line number in the user's file, when known
     raw: str = ""       # the original last error line
+    word: str = ""      # the name the error is about (shown with a wavy underline), when known
 
 
 # (error type, regex on the message or None, English, Dutch). {0}, {1} are regex groups.
@@ -157,7 +158,13 @@ def _python(text, dutch):
         if rule_type == etype:
             m = re.search(pattern, msg)
             if m:
-                return Explanation(etype, _fill(nl if dutch else en, m), line_no, raw)
+                text = _fill(nl if dutch else en, m)
+                guess = re.search(r"Did you mean: '([^']+)'", msg)   # Python 3.10+ suggests the right name itself
+                if guess:
+                    text += (" Bedoelde je '{0}'?" if dutch else " Did you mean '{0}'?").format(guess.group(1))
+                word_group = {"NameError": 1, "AttributeError": 2}.get(etype)
+                word = m.group(word_group) if word_group and m.re.groups >= word_group and m.group(word_group) else ""
+                return Explanation(etype, text, line_no, raw, word)
     generic = ("Er ging iets mis: {0}. Lees de laatste regel van de melding; het regelnummer wijst naar het probleem."
                if dutch else
                "Something went wrong: {0}. Read the last line of the message; the line number points at the problem.")
@@ -180,7 +187,8 @@ def _javascript(text, dutch):
                 if rule_type == etype:
                     mm = re.search(pattern, msg)
                     if mm:
-                        return Explanation(etype, _fill(nl if dutch else en, mm), line_no, ln)
+                        word = mm.group(1) if etype == "ReferenceError" else ""
+                        return Explanation(etype, _fill(nl if dutch else en, mm), line_no, ln, word)
             generic = "Er ging iets mis: {0}." if dutch else "Something went wrong: {0}."
             return Explanation(etype, generic.format(ln), line_no, ln)
     return None
@@ -195,7 +203,9 @@ def _c(text, dutch):
         for pattern, en, nl in C_RULES:
             mm = re.search(pattern, ln)
             if mm:
-                return Explanation("error", _fill(nl if dutch else en, mm), line_no, ln.strip())
+                names = [g for g in mm.groups() if g]
+                word = names[0] if names and re.search(r"undeclared|not declared", ln) else ""
+                return Explanation("error", _fill(nl if dutch else en, mm), line_no, ln.strip(), word)
         generic = "De compiler ziet een fout: {0}" if dutch else "The compiler found an error: {0}"
         return Explanation("error", generic.format(msg), line_no, ln.strip())
     return None
@@ -211,4 +221,7 @@ def explain(language, error_text, dutch=False):
         return _javascript(error_text, dutch)
     if language == "c":
         return _c(error_text, dutch)
+    if language in ("java", "bash"):
+        from . import explain_more
+        return explain_more.explain(language, error_text, dutch)
     return None

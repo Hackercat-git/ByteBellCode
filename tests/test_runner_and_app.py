@@ -210,3 +210,93 @@ def test_version_and_screenshot_flags(tmp_path):
     r = subprocess.run([sys.executable, "-m", "bytebellcode", str(EXAMPLES / "fix_me.py"), "--run", "--screenshot", str(shot)],
                        capture_output=True, text=True, cwd=root, env=env, timeout=90)
     assert r.returncode == 0 and shot.exists() and shot.stat().st_size > 5000
+
+
+# ---- files, tree actions, watcher, theme, crash log --------------------------------------------------------
+
+def test_create_rename_trash(qapp, tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QInputDialog
+    w = MainWindow()
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("notes.py", True)))
+    made = w.create_in(tmp_path, False)
+    assert made == tmp_path / "notes.py" and made.exists() and w.current().path == str(made.resolve())
+    new = w.rename_path(made, "renamed.py")
+    assert new.exists() and not made.exists() and w.current().path == str(new)
+    assert w.rename_path(new, "../evil.py") is None and new.exists()       # no path tricks
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("sub", True)))
+    assert (w.create_in(tmp_path, True)).is_dir()
+    if w.trash_path(new, confirm=False):                                   # needs a trash; absent on bare CI boxes
+        assert not new.exists()
+    w.current().document().setModified(False)
+    w.close()
+
+
+def test_file_changed_outside_is_reloaded(qapp, tmp_path):
+    f = tmp_path / "a.py"
+    f.write_text("one\n")
+    w = MainWindow()
+    ed = w.open_path(f)
+    f.write_text("two\n")
+    import os
+    os.utime(f, (ed.mtime + 5, ed.mtime + 5))
+    w.file_changed(str(f.resolve()))
+    assert ed.toPlainText() == "two\n"
+    ed.insertPlainText("mine ")          # typing makes unsaved edits; those are never overwritten
+    f.write_text("three\n")
+    os.utime(f, (ed.mtime + 10, ed.mtime + 10))
+    w.file_changed(str(f.resolve()))
+    assert ed.toPlainText() == "mine two\n" and "unsaved" in w.statusBar().currentMessage()
+    ed.document().setModified(False)
+    w.close()
+
+
+def test_own_save_is_not_treated_as_outside_change(qapp, tmp_path):
+    f = tmp_path / "a.py"
+    f.write_text("one\n")
+    w = MainWindow()
+    ed = w.open_path(f)
+    ed.setPlainText("edited\n")
+    w.save(ed)
+    w.file_changed(str(f.resolve()))
+    assert ed.toPlainText() == "edited\n" and not ed.document().isModified()
+    w.close()
+
+
+def test_light_theme_toggle_and_crash_log(qapp, tmp_path):
+    from bytebellcode import app as app_module, theme
+    w = MainWindow()
+    w.act_light.setChecked(True)
+    w.toggle_light()
+    try:
+        assert theme.MODE == "light" and w.settings.value("light", False, type=bool) is True
+    finally:
+        w.act_light.setChecked(False)
+        w.toggle_light()
+    assert theme.MODE == "dark"
+    assert app_module.crash_log_path() == tmp_path / "crash.log"
+    w.close()
+
+
+def test_exercise_dialog_checks_an_answer(qapp, tmp_path, monkeypatch):
+    from bytebellcode import exercises_ui
+    monkeypatch.setattr(exercises_ui, "exercise_dir", lambda: tmp_path / "ex")
+    w = MainWindow()
+    dlg = exercises_ui.ExercisesDialog(w)
+    dlg.list.setCurrentRow(0)
+    dlg.open_exercise()
+    ed = w.current()
+    assert ed.path.endswith("hello.py")
+    dlg.check_answer()
+    assert "Not yet" in dlg.result.text()
+    ed.setPlainText("print('Hello, world!')\n")
+    dlg.check_answer()
+    assert "Correct" in dlg.result.text() and dlg.list.item(0).text().startswith("✔")
+    assert "hello" in w.settings.value("exercises_done", [], type=list)
+    w.close()
+
+
+def test_selftest_passes_from_source(tmp_path):
+    from bytebellcode import selftest
+    out = tmp_path / "r.txt"
+    assert selftest.main(str(out)) == 0, out.read_text()
+    assert "ok   import tools_ui" in out.read_text()

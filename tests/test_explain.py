@@ -56,3 +56,47 @@ def test_c_compiler():
     assert r.line == 5 and "semicolon" in r.text
     r = explain("c", "hello.c:4:5: error: 'x' undeclared (first use in this function)\n")
     assert "'x'" in r.text
+
+
+def test_python_did_you_mean_and_word():
+    text = ('Traceback (most recent call last):\n  File "a.py", line 3, in <module>\n'
+            "NameError: name 'totl' is not defined. Did you mean: 'total'?")
+    r = explain("python", text)
+    assert r.word == "totl" and "Did you mean 'total'?" in r.text
+    assert "Bedoelde je 'total'?" in explain("python", text, dutch=True).text
+
+
+def test_java_compile_and_runtime():
+    r = explain("java", "Main.java:5: error: ';' expected\n  int x = 1\n           ^\n1 error")
+    assert r.line == 5 and "semicolon" in r.text
+    r = explain("java", "Main.java:7: error: cannot find symbol\n  System.out.println(cnt);\n  symbol:   variable cnt\n  location: class Main")
+    assert r.line == 7 and r.word == "cnt" and "'cnt'" in r.text
+    r = explain("java", 'Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: Index 5 out of bounds for length 3\n'
+                        "\tat Main.main(Main.java:9)")
+    assert r.line == 9 and "starts at 0" in r.text
+    assert r.title == "ArrayIndexOutOfBoundsException"
+    r = explain("java", 'Exception in thread "main" java.lang.ArithmeticException: / by zero\n\tat Main.main(Main.java:4)', dutch=True)
+    assert "nul" in r.text and r.line == 4
+
+
+def test_bash():
+    r = explain("bash", "./a.sh: line 3: foo: command not found")
+    assert r.line == 3 and "'foo'" in r.text
+    assert "bestaat niet" in explain("bash", "./a.sh: line 3: foo: command not found", dutch=True).text
+    assert explain("bash", "plain output") is None
+
+
+def test_every_ui_string_has_a_dutch_translation():
+    """Catches new tr("...") texts that were not added to the Dutch table."""
+    import ast
+    import pathlib
+
+    from bytebellcode.i18n import NL
+    missing = []
+    for f in pathlib.Path(__file__).resolve().parent.parent.joinpath("bytebellcode").glob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "tr" and node.args
+                    and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+                    and node.args[0].value not in NL):
+                missing.append(f"{f.name}: {node.args[0].value}")
+    assert not missing, missing

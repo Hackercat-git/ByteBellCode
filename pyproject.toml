@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bytebellcode"
-version = "0.2.0"
+version = "0.3.0"
 description = "ByteBell Code: a simple, friendly code editor with a Learn mode for beginners"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,3 +19,12 @@ include = ["bytebellcode*"]
 
 [tool.setuptools.package-data]
 bytebellcode = ["examples/*", "assets/*"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+extend-exclude = ["build", "dist", "bytebellcode/examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM"]
+ignore = ["E501", "SIM112", "SIM102", "C408", "SIM105", "SIM108", "UP037", "B905"]

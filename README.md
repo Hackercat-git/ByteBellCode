@@ -5,13 +5,24 @@ for everyday work. Everything runs on your own computer: no account, no server, 
 
 Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux and Windows.
 
-## What it does (v0.2)
-- Tabs (restored next time), file tree, line numbers, auto-indent, auto-close brackets and quotes, find/replace, go to line, text size, syntax colours (Python, JavaScript, Java, C/C++, Bash, JSON)
+## What it does (v0.3)
+**Learning**
 - **Run button (F5)** for Python, JavaScript (Node), Bash, Java, C, C++ and Go; type answers to `input()` in the box under the output
-- **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked in red.
-  Works offline, no AI needed. Covers common Python, JavaScript and C errors.
+- **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked red and the wrong name
+  gets a wavy underline. Works offline, no AI needed. Covers common Python, JavaScript, C, Java and Bash errors.
+- **Exercises** (Help menu): 10 small Python assignments with an automatic check
 - Optional local AI (Ollama), off by default: the "Ask AI" button explains the error in more detail. Nothing leaves the computer.
-- Dark ByteBell theme, accent follows ByteBellOS branding
+
+**Editing**
+- Tabs (restored next time), line numbers, auto-indent, auto-close brackets and quotes, comment toggle (Ctrl+/), word completion (Ctrl+Space)
+- Find/replace (Ctrl+F, Ctrl+H), go to line (Ctrl+G), search in all files (Ctrl+Shift+F), text size (Ctrl +/-/0)
+- Changed lines are marked in the gutter; files changed by other programs are reloaded; file tree with new/rename/move to trash
+- Syntax colours for Python, JavaScript, Java, C/C++, Bash, JSON; dark and light theme
+
+**Developer and security tools**
+- Git panel (status, diff, stage, commit; no push button on purpose), terminal, hex view
+- Tools menu: base64, hex, ROT13, Caesar, XOR, URL, binary, MD5/SHA
+- Warns when a saved file or a commit looks like it holds a secret (`.env`, keys, tokens)
 
 ## Run it
 ```bash
