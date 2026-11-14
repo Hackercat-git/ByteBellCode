@@ -207,7 +207,8 @@ class Runner(QObject):
 
     def _next(self):
         argv = self.steps.pop(0)
-        self.output.emit("> " + " ".join(argv) + "\n", False)
+        shown = [Path(a).name if os.path.isabs(a) else a for a in argv]      # file names only: the full paths are noise
+        self.output.emit("> " + " ".join(shown) + "\n", False)
         proc = QProcess(self)
         proc.setWorkingDirectory(self.cwd)
         env = QProcessEnvironment.systemEnvironment()

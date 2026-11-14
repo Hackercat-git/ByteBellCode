@@ -300,3 +300,52 @@ def test_selftest_passes_from_source(tmp_path):
     out = tmp_path / "r.txt"
     assert selftest.main(str(out)) == 0, out.read_text()
     assert "ok   import tools_ui" in out.read_text()
+
+
+# ---- looks: tree filter, shorter output, cards ------------------------------------------------------------
+
+def test_tree_hides_noise_but_keeps_dotfiles(qapp, tmp_path):
+    for name in (".git", "__pycache__", "src"):
+        (tmp_path / name).mkdir()
+    (tmp_path / ".gitignore").write_text("x\n")
+    (tmp_path / "main.py").write_text("x\n")
+    w = MainWindow()
+    w.set_folder(str(tmp_path))
+    assert wait_for(qapp, lambda: w.model.rowCount(w.model.index(str(tmp_path))) >= 5)
+    root = w.proxy.mapFromSource(w.model.index(str(tmp_path)))
+    names = {w.proxy.index(r, 0, root).data() for r in range(w.proxy.rowCount(root))}
+    assert names == {".gitignore", "main.py", "src"}
+    w.current().document().setModified(False)
+    w.close()
+
+
+def test_default_folder_is_not_the_bare_home(tmp_path, monkeypatch):
+    from bytebellcode import app as app_module
+    monkeypatch.setattr(app_module.Path, "home", staticmethod(lambda: tmp_path))
+    folder = app_module.default_folder()
+    assert folder == str(tmp_path / "ByteBell Code") and (tmp_path / "ByteBell Code").is_dir()
+
+
+def test_output_is_short_and_errors_are_red(qapp, tmp_path):
+    f = tmp_path / "bad.py"
+    f.write_text("print('fine')\nprint(nope)\n")
+    w = MainWindow()
+    w.open_path(f)
+    w.run_current()
+    assert wait_for(qapp, lambda: "Finished with errors" in w.output.toPlainText())
+    text = w.output.toPlainText()
+    assert str(tmp_path) not in text and text.startswith("> ") and "bad.py" in text.splitlines()[0]
+    assert w.card.property("kind") == "error" and "<br>" in w.card.text()
+    doc = w.output.document()
+    block = next(b for b in (doc.findBlockByNumber(i) for i in range(doc.blockCount())) if "NameError" in b.text())
+    colours = {frag.charFormat().foreground().color().name() for frag in _fragments(block)}
+    assert "#ff5370" in colours
+    w.current().document().setModified(False)
+    w.close()
+
+
+def _fragments(block):
+    it = block.begin()
+    while not it.atEnd():
+        yield it.fragment()
+        it += 1

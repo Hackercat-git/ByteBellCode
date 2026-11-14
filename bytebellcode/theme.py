@@ -64,12 +64,25 @@ def stylesheet():
         QMenu {{ border: 1px solid {BORDER}; padding: 4px; }}
         QMenu::item:selected, QMenuBar::item:selected {{ background: {BORDER}; }}
         QTabWidget::pane {{ border: none; }}
-        QTabBar::tab {{ background: {BG}; padding: 8px 14px; border: none; color: {DIM}; }}
+        QTabBar::tab {{ background: {BG}; padding: 8px 16px; border: none; color: {DIM}; border-bottom: 2px solid transparent; }}
+        QTabBar::tab:hover {{ color: {FG}; }}
         QTabBar::tab:selected {{ color: {a}; border-bottom: 2px solid {a}; }}
-        QDockWidget::title {{ background: {BG}; padding: 6px; color: {DIM}; }}
+        QDockWidget::title {{ background: {BG}; padding: 8px 6px 6px 6px; color: {DIM}; border-bottom: 1px solid {BORDER}; text-align: left; }}
         QPushButton {{ background: {a}; color: {ON_ACCENT}; border: none; border-radius: 8px; padding: 6px 14px; font-weight: 600; }}
         QPushButton:disabled {{ background: {BORDER}; color: {DIM}; }}
-        QLabel#card {{ background: {PANEL}; border: 1px solid {a}; border-radius: 10px; padding: 10px; }}
+        QLabel#card {{ background: {PANEL}; border: 1px solid {BORDER}; border-left: 4px solid {a}; border-radius: 8px; padding: 10px 12px; }}
+        QLabel#card[kind="error"] {{ border-left: 4px solid {ERROR}; }}
+        QLabel#card[kind="warn"] {{ border-left: 4px solid #F5A623; }}
+        QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
+        QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0; }}
+        QScrollBar::handle:vertical {{ background: {BORDER}; border-radius: 5px; min-height: 30px; margin: 2px; }}
+        QScrollBar::handle:horizontal {{ background: {BORDER}; border-radius: 5px; min-width: 30px; margin: 2px; }}
+        QScrollBar::handle:hover {{ background: {DIM}; }}
+        QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; width: 0; height: 0; }}
+        QTreeView {{ outline: 0; }}
+        QTreeView::item {{ padding: 3px 0; }}
+        QTreeView::item:selected {{ background: {BORDER}; color: {a}; }}
+        QTreeView::item:hover {{ background: {PANEL}; }}
         QLabel#sub {{ color: {DIM}; }}
         QListWidget::item:selected {{ background: {BORDER}; color: {a}; }}
         QStatusBar {{ color: {DIM}; }}

@@ -4,8 +4,8 @@ import os
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QDir, QFile, QFileSystemWatcher, QSettings, Qt
-from PyQt6.QtGui import QAction, QFileSystemModel, QKeySequence
+from PyQt6.QtCore import QDir, QFile, QFileSystemWatcher, QSettings, QSortFilterProxyModel, Qt
+from PyQt6.QtGui import QAction, QColor, QFileSystemModel, QKeySequence, QTextCharFormat
 from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel, QLineEdit, QMainWindow,
                              QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QVBoxLayout,
                              QWidget)
@@ -29,6 +29,31 @@ def make_settings():
     return QSettings("ByteBellSoftware", "ByteBellCode")
 
 
+HIDDEN_NAMES = {"__pycache__", "node_modules", "$RECYCLE.BIN", "System Volume Information"}
+
+
+class TreeFilter(QSortFilterProxyModel):
+    """Keeps the file tree readable: no hidden folders (.git, .cache), caches or system folders."""
+
+    def filterAcceptsRow(self, row, parent):
+        model = self.sourceModel()
+        index = model.index(row, 0, parent)
+        name = model.fileName(index)
+        if name in HIDDEN_NAMES:
+            return False
+        return not (model.isDir(index) and name.startswith("."))
+
+
+def default_folder():
+    """Where new projects live: ~/ByteBell Code (created on first use), not the whole home folder."""
+    folder = Path.home() / "ByteBell Code"
+    try:
+        folder.mkdir(exist_ok=True)
+    except OSError:
+        return str(Path.home())
+    return str(folder)
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -40,6 +65,7 @@ class MainWindow(QMainWindow):
         self.runner.finished.connect(self.on_finished)
         self.ai_thread = None
         self.last_explained = None
+        self._strip_prefix = ""
 
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
@@ -63,9 +89,11 @@ class MainWindow(QMainWindow):
         self._build_actions()
         self.statusBar().showMessage("")
 
-        folder = self.settings.value("folder", str(Path.home()))
-        self.set_folder(folder if Path(folder).is_dir() else str(Path.home()))
-        self.resizeDocks([self.output_dock], [290], Qt.Orientation.Vertical)
+        folder = self.settings.value("folder", "")
+        if not folder or not Path(folder).is_dir() or Path(folder) == Path.home():
+            folder = default_folder()          # the bare home folder is too noisy to show as a project
+        self.set_folder(folder)
+        self.resizeDocks([self.output_dock], [340], Qt.Orientation.Vertical)
         self.resizeDocks([self.tree_dock], [230], Qt.Orientation.Horizontal)
         self.restore_session()
 
@@ -74,12 +102,15 @@ class MainWindow(QMainWindow):
         self.model = QFileSystemModel()
         self.model.setFilter(QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot)
         self.tree = QTreeView()
-        self.tree.setModel(self.model)
+        self.proxy = TreeFilter(self)
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setDynamicSortFilter(True)
+        self.tree.setModel(self.proxy)
+        self.tree.setIndentation(14)
         for col in (1, 2, 3):
             self.tree.hideColumn(col)
         self.tree.setHeaderHidden(True)
-        self.tree.doubleClicked.connect(lambda idx: self.open_path(self.model.filePath(idx))
-                                        if not self.model.isDir(idx) else None)
+        self.tree.doubleClicked.connect(self.tree_activated)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.tree_menu)
         self.watcher = QFileSystemWatcher(self)
@@ -136,6 +167,14 @@ class MainWindow(QMainWindow):
         self.search_dock = self._tab_dock(tr("Search"), self.search_panel)
         self.terminal_dock = self._tab_dock(tr("Terminal"), self.terminal)
         self.output_dock.raise_()
+
+    def set_card(self, text, kind="info", rich=False):
+        """Show the message card above the output. kind: info (accent), error (red) or warn (orange)."""
+        self.card.setText(text if rich else html.escape(text).replace("\n", "<br>"))
+        self.card.setProperty("kind", kind)
+        self.card.style().unpolish(self.card)
+        self.card.style().polish(self.card)
+        self.card.show()
 
     def show_dock(self, dock):
         dock.show()
@@ -207,8 +246,7 @@ class MainWindow(QMainWindow):
         if notes:
             text = " ".join(notes) + " " + tr("Keep secrets out of Git: put them in a .env file that is listed in .gitignore.")
             self.statusBar().showMessage(text, 12000)
-            self.card.setText(html.escape("\u26A0 " + text))
-            self.card.show()
+            self.set_card("\u26A0 " + text, "warn")
 
     def _action(self, text, slot, shortcut=None, checkable=False):
         act = QAction(text, self)
@@ -357,9 +395,14 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("{name} reloaded: it changed on disk").format(name=Path(path).name), 8000)
 
     # ------------------------------------------------------------------ file tree menu
+    def tree_activated(self, idx):
+        source = self.proxy.mapToSource(idx)
+        if not self.model.isDir(source):
+            self.open_path(self.model.filePath(source))
+
     def tree_menu(self, pos):
         idx = self.tree.indexAt(pos)
-        target = Path(self.model.filePath(idx)) if idx.isValid() else Path(self.model.rootPath())
+        target = Path(self.model.filePath(self.proxy.mapToSource(idx))) if idx.isValid() else Path(self.model.rootPath())
         folder = target if target.is_dir() else target.parent
         menu = QMenu(self)
         menu.addAction(tr("New file...")).triggered.connect(lambda: self.create_in(folder, False))
@@ -429,7 +472,9 @@ class MainWindow(QMainWindow):
         return True
 
     def new_file(self):
-        return self.add_editor(CodeEditor())
+        editor = CodeEditor()
+        editor.setPlaceholderText(tr("Start typing here, or open an example: Help > Examples. Save as .py to run it with F5."))
+        return self.add_editor(editor)
 
     def open_dialog(self):
         paths, _ = QFileDialog.getOpenFileNames(self, tr("Open file..."), self.settings.value("folder", str(Path.home())))
@@ -444,7 +489,7 @@ class MainWindow(QMainWindow):
     def set_folder(self, folder):
         self.settings.setValue("folder", folder)
         self.model.setRootPath(folder)
-        self.tree.setRootIndex(self.model.index(folder))
+        self.tree.setRootIndex(self.proxy.mapFromSource(self.model.index(folder)))
         if hasattr(self, "search_panel"):
             self.search_panel.set_root(folder)
             self.terminal.set_cwd(folder)
@@ -562,10 +607,18 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ running
     def append_output(self, text, is_error):
+        """Add program output: errors in red, the "> command" header dimmed, long folder paths shortened."""
+        if self._strip_prefix:
+            text = text.replace(self._strip_prefix, "")
+        fmt = QTextCharFormat()
+        if text.startswith("> "):
+            fmt.setForeground(QColor(theme.DIM))
+        elif is_error:
+            fmt.setForeground(QColor(theme.ERROR))
         cursor = self.output.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
+        cursor.insertText(text, fmt)
         self.output.setTextCursor(cursor)
-        self.output.insertPlainText(text)
         self.output.ensureCursorVisible()
 
     def run_current(self):
@@ -583,6 +636,7 @@ class MainWindow(QMainWindow):
         self.ask_button.hide()
         editor.clear_error()
         self.output.clear()
+        self._strip_prefix = str(Path(path).resolve().parent) + os.sep
         if not runner.runnable(path):
             self.append_output(tr("Cannot run this kind of file: {name}").format(name=Path(path).name) + "\n", True)
             return
@@ -628,9 +682,8 @@ class MainWindow(QMainWindow):
                 self.ask_button.show()
             return
         where = f" – {tr('Line {n}').format(n=result.line)}" if result.line else ""
-        self.card.setText(f"<b>{html.escape(tr('What went wrong'))}: {html.escape(result.title)}{where}</b><br>"
-                          f"{html.escape(result.text)}")
-        self.card.show()
+        self.set_card(f"<b>{html.escape(tr('What went wrong'))}: {html.escape(result.title)}{where}</b><br>"
+                      + html.escape(result.text).replace("\n", "<br>"), "error", rich=True)
         if result.line:
             editor.mark_error(result.line, result.word)
         if self.act_ai.isChecked():
@@ -662,22 +715,20 @@ class MainWindow(QMainWindow):
 
     def ask_ai(self):
         if not self.act_ai.isChecked():
-            self.card.setText(html.escape(tr("The AI helper is off. Turn it on in the Help menu. It runs on this computer through Ollama.")))
-            self.card.show()
+            self.set_card(tr("The AI helper is off. Turn it on in the Help menu. It runs on this computer through Ollama."), "warn")
             return
         if not self.last_explained or self.ai_thread is not None:
             return
         editor, errors = self.last_explained
         prompt = ai.build_prompt(editor.language or "text", editor.toPlainText(), errors, is_dutch())
-        self.card.setText(html.escape(tr("Thinking...")))
-        self.card.show()
+        self.set_card(tr("Thinking..."))
         self.ai_thread = ai.AskThread(prompt, self)
         self.ai_thread.answer.connect(lambda t: self._ai_done(t))
         self.ai_thread.failed.connect(lambda: self._ai_done(tr("Could not reach the local AI service (Ollama).")))
         self.ai_thread.start()
 
     def _ai_done(self, text):
-        self.card.setText(html.escape(text).replace("\n", "<br>"))
+        self.set_card(text)
         self.ai_thread = None
 
     def update_status(self, *_):
@@ -790,6 +841,7 @@ def main(argv=None):
             window.set_folder(str(Path(arg).resolve()))
         elif Path(arg).exists():
             window.open_path(arg)
+            window.set_folder(str(Path(arg).resolve().parent))
     window.show()
     if run:
         from PyQt6.QtCore import QTimer

@@ -156,6 +156,7 @@ class CodeEditor(QPlainTextEdit):
     def paint_gutter(self, event):
         painter = QPainter(self.gutter)
         painter.fillRect(event.rect(), QColor(theme.BG))
+        painter.fillRect(self.gutter.width() - 1, event.rect().top(), 1, event.rect().height(), QColor(theme.BORDER))
         change_colour = QColor("#F5A623")
         block = self.firstVisibleBlock()
         number = block.blockNumber()

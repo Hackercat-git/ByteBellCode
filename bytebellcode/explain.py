@@ -161,7 +161,7 @@ def _python(text, dutch):
                 text = _fill(nl if dutch else en, m)
                 guess = re.search(r"Did you mean: '([^']+)'", msg)   # Python 3.10+ suggests the right name itself
                 if guess:
-                    text += (" Bedoelde je '{0}'?" if dutch else " Did you mean '{0}'?").format(guess.group(1))
+                    text += ("\nBedoelde je '{0}'?" if dutch else "\nDid you mean '{0}'?").format(guess.group(1))
                 word_group = {"NameError": 1, "AttributeError": 2}.get(etype)
                 word = m.group(word_group) if word_group and m.re.groups >= word_group and m.group(word_group) else ""
                 return Explanation(etype, text, line_no, raw, word)

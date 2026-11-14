@@ -31,6 +31,8 @@ NL = {
     "Bigger text": "Grotere tekst", "Smaller text": "Kleinere tekst", "Reset text size": "Tekstgrootte herstellen",
     "What went wrong": "Wat ging er mis", "Try this": "Probeer dit",
     "Problem report": "Probleem",
+    "Start typing here, or open an example: Help > Examples. Save as .py to run it with F5.":
+        "Begin hier met typen, of open een voorbeeld: Help > Voorbeelden. Sla op als .py om het met F5 uit te voeren.",
     "Git": "Git", "Search": "Zoeken in bestanden", "Terminal": "Terminal", "Light theme": "Licht thema",
     "Exercises...": "Oefeningen...", "Search in files...": "Zoeken in bestanden...",
     "Security tools...": "Beveiligingstools...", "Hex view...": "Hex-weergave...", "Complete word": "Woord aanvullen",
