@@ -1,6 +1,8 @@
 """ByteBell Code main window: tabs, file tree, run button, output panel and Learn mode."""
 import html
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -10,7 +12,7 @@ from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialo
                              QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QTreeWidget,
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import __version__, ai, debugger, explain, formatter, palette, runner, secrets_scan, theme
+from . import __version__, ai, debugger, explain, formatter, palette, runner, secrets_scan, testrun, theme
 from .editor import DEFAULT_FONT, CodeEditor
 from .findbar import FindBar
 from .gitpanel import GitPanel
@@ -53,6 +55,9 @@ def default_folder():
     except OSError:
         return str(Path.home())
     return str(folder)
+
+
+FORMAT_ON_SAVE = {"python", "json", "go", "rust", "javascript", "c", "java"}
 
 
 class MainWindow(QMainWindow):
@@ -324,6 +329,16 @@ class MainWindow(QMainWindow):
         self.act_format = self._action(tr("Format file"), self.format_current, "Ctrl+Alt+L")
         self.act_duplicate = self._action(tr("Duplicate line"), lambda: self.current() and self.current().duplicate_line())
         self.act_delete_line = self._action(tr("Delete line"), lambda: self.current() and self.current().delete_line())
+        self.act_args = self._action(tr("Run arguments..."), self.edit_run_args)
+        self.act_tests = self._action(tr("Run tests"), self.run_tests, "F7")
+        self.act_pip = self._action(tr("Install Python package..."), self.install_package)
+        self.act_format_on_save = self._action(tr("Format on save"), self.toggle_format_on_save, None, True)
+        self.act_format_on_save.setChecked(self.settings.value("format_on_save", False, type=bool))
+        self.act_wrap = self._action(tr("Word wrap"), self.toggle_wrap, "Alt+Z", True)
+        self.act_wrap.setChecked(self.settings.value("wrap", False, type=bool))
+        self.act_fold = self._action(tr("Fold / unfold"), lambda: self.current() and self.current().toggle_fold(), "Ctrl+Shift+[")
+        self.act_fold_all = self._action(tr("Fold all"), lambda: self.current() and self.current().fold_all())
+        self.act_unfold_all = self._action(tr("Unfold all"), lambda: self.current() and self.current().unfold_all())
         self.act_debug = self._action(tr("Debug"), self.debug_current, "F6")
         self.act_breakpoint = self._action(tr("Toggle breakpoint"), lambda: self.current() and self.current().toggle_breakpoint(), "F9")
         self.act_step_over = self._action(tr("Step over"), lambda: self.debug_command("n"), "F10")
@@ -335,11 +350,18 @@ class MainWindow(QMainWindow):
 
         bar = self.menuBar()
         m = bar.addMenu(tr("File"))
-        for a in (self.act_new, self.act_open, self.act_folder, self.act_save, self.act_save_as, self.act_quit):
+        for a in (self.act_new, self.act_open, self.act_folder):
             m.addAction(a)
+        self.recent_menu = m.addMenu(tr("Open recent"))
+        self.recent_menu.aboutToShow.connect(self.fill_recent)
+        for a in (self.act_save, self.act_save_as):
+            m.addAction(a)
+        m.addAction(self.act_format_on_save)
+        m.addAction(self.act_quit)
         m = bar.addMenu(tr("Edit"))
         for a in (self.act_find, self.act_replace, self.act_goto, self.act_search, self.act_comment, self.act_complete,
-                  self.act_format, self.act_duplicate, self.act_delete_line):
+                  self.act_format, self.act_duplicate, self.act_delete_line, self.act_fold, self.act_fold_all,
+                  self.act_unfold_all):
             m.addAction(a)
         m.addSeparator()
         m.addAction(self.act_palette)
@@ -350,6 +372,9 @@ class MainWindow(QMainWindow):
         m = bar.addMenu(tr("Run"))
         m.addAction(self.act_run)
         m.addAction(self.act_stop)
+        m.addAction(self.act_args)
+        m.addAction(self.act_tests)
+        m.addAction(self.act_pip)
         m.addSeparator()
         for a in (self.act_debug, self.act_breakpoint, self.act_step_over, self.act_step_into, self.act_step_out,
                   self.act_continue):
@@ -357,6 +382,7 @@ class MainWindow(QMainWindow):
         m = bar.addMenu(tr("View"))
         m.addAction(self.act_learn)
         m.addAction(self.act_light)
+        m.addAction(self.act_wrap)
         for a in (self.act_bigger, self.act_smaller, self.act_reset_zoom):
             m.addAction(a)
         self.addAction(self.act_bigger2)
@@ -411,6 +437,7 @@ class MainWindow(QMainWindow):
         editor.set_font_size(self.font_size)
         editor.document().modificationChanged.connect(lambda _m, e=editor: self.refresh_title(e))
         editor.cursorPositionChanged.connect(self.update_status)
+        self.apply_wrap(editor)
         i = self.tabs.addTab(editor, self.tab_title(editor))
         self.tabs.setCurrentIndex(i)
         editor.setFocus()
@@ -563,6 +590,7 @@ class MainWindow(QMainWindow):
         cur = self.current()
         if cur is not None and cur.path is None and not cur.document().isModified() and not cur.toPlainText():
             self.tabs.removeTab(self.tabs.indexOf(cur))
+        self.remember_recent(path)
         return self.add_editor(editor)
 
     def save(self, editor=None):
@@ -583,6 +611,8 @@ class MainWindow(QMainWindow):
 
     def _write(self, editor, path):
         try:
+            if self.act_format_on_save.isChecked() and editor.language in FORMAT_ON_SAVE and not editor.isReadOnly():
+                editor.replace_all_text(formatter.format_text(editor.toPlainText(), editor.language, str(path))[0])
             editor.save(path)
         except OSError as e:
             QMessageBox.warning(self, "ByteBell Code", tr("Could not save {name}: {err}").format(name=Path(path).name, err=e))
@@ -712,6 +742,92 @@ class MainWindow(QMainWindow):
         else:
             self.statusBar().showMessage(tr("Already formatted ({tool})").format(tool=how), 4000)
 
+    # ---- run arguments, tests, packages, recent files, view options
+    def run_args(self, path):
+        try:
+            return json.loads(self.settings.value("run_args", "{}", type=str)).get(str(path), "")
+        except ValueError:
+            return ""
+
+    def edit_run_args(self):
+        editor = self.current()
+        if editor is None or not editor.path:
+            self.statusBar().showMessage(tr("Save the file first to run it."), 5000)
+            return
+        text, ok = QInputDialog.getText(self, tr("Run arguments..."), tr("Arguments for {name}").format(name=Path(editor.path).name),
+                                        text=self.run_args(editor.path))
+        if ok:
+            self.set_run_args(editor.path, text.strip())
+
+    def set_run_args(self, path, text):
+        try:
+            data = json.loads(self.settings.value("run_args", "{}", type=str))
+        except ValueError:
+            data = {}
+        if text:
+            data[str(path)] = text
+        else:
+            data.pop(str(path), None)
+        self.settings.setValue("run_args", json.dumps(data))
+
+    def run_tests(self):
+        folder = self.settings.value("folder", "")
+        found = testrun.detect(folder) if folder and Path(folder).is_dir() else None
+        if found is None:
+            self.set_card(tr("No tests found in this folder."), "warn")
+            return None
+        for i in range(self.tabs.count()):           # test what is on screen: save open files first
+            if self.tabs.widget(i).path and self.tabs.widget(i).document().isModified():
+                self.save(self.tabs.widget(i))
+        command, name = found
+        self.show_terminal()
+        self.terminal.set_cwd(folder)
+        self.terminal.write(f"> {command}\n")
+        self.terminal.run_command(command)
+        self.statusBar().showMessage(tr("Running tests with {tool}...").format(tool=name), 6000)
+        return command
+
+    def install_package(self):
+        python = runner.find_python()
+        if python is None:
+            self.offer_install("python")
+            return
+        name, ok = QInputDialog.getText(self, tr("Install Python package..."), tr("Package name (for example requests)"))
+        name = name.strip()
+        if not ok or not name:
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_.\-\[\],=<>!~ ]+", name):
+            self.statusBar().showMessage(tr("That is not a valid package name."), 6000)
+            return
+        self.show_terminal()
+        command = f'"{python}" -m pip install {name}'
+        self.terminal.write(f"> {command}\n")
+        self.terminal.run_command(command)
+
+    def toggle_format_on_save(self):
+        self.settings.setValue("format_on_save", self.act_format_on_save.isChecked())
+
+    def toggle_wrap(self):
+        on = self.act_wrap.isChecked()
+        self.settings.setValue("wrap", on)
+        for i in range(self.tabs.count()):
+            self.apply_wrap(self.tabs.widget(i))
+
+    def apply_wrap(self, editor):
+        mode = QPlainTextEdit.LineWrapMode.WidgetWidth if self.act_wrap.isChecked() else QPlainTextEdit.LineWrapMode.NoWrap
+        editor.setLineWrapMode(mode)
+
+    def remember_recent(self, path):
+        recent = [p for p in self.settings.value("recent", [], type=list) if p != path]
+        self.settings.setValue("recent", ([path] + recent)[:12])
+
+    def fill_recent(self):
+        self.recent_menu.clear()
+        shown = [p for p in self.settings.value("recent", [], type=list) if Path(str(p)).is_file()]
+        for p in shown:
+            self.recent_menu.addAction(self._action(Path(str(p)).name, lambda _=False, path=str(p): self.open_path(path)))
+        self.recent_menu.setEnabled(bool(shown))
+
     def debug_current(self):
         editor = self.current()
         if editor is None or self.runner.is_running():
@@ -744,7 +860,7 @@ class MainWindow(QMainWindow):
         self.show_dock(self.variables_dock)
         self.output_dock.raise_()
         self.stdin.setFocus()
-        self.runner.start(editor.path, debug=True)
+        self.runner.start(editor.path, debug=True, args=self.run_args(editor.path))
 
     def debug_command(self, command):
         if self.debugging and self.runner.is_running():
@@ -847,7 +963,7 @@ class MainWindow(QMainWindow):
         self.act_run.setEnabled(False)
         self.act_stop.setEnabled(True)
         self.stdin.setFocus()
-        self.runner.start(path)
+        self.runner.start(path, args=self.run_args(path))
 
     def offer_install(self, tool):
         """A needed program is missing: explain, and offer a button that installs it (Windows) or copies the command."""

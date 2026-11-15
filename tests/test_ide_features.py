@@ -216,3 +216,128 @@ def test_debug_refuses_other_languages(qapp, tmp_path):
     assert not w.debugging and "Python" in w.card.text()
     w.current().document().setModified(False)
     w.close()
+
+
+# ---- folding, brackets
+CODE = "def f():\n    a = 1\n\n    b = 2\nx = 3\nclass C:\n    def g(self):\n        pass\n"
+
+
+def test_fold_and_unfold(qapp):
+    e = CodeEditor("x.py")
+    e.insertPlainText(CODE)
+    assert e.fold_end(0) == 3 and e.fold_end(4) is None and e.foldable(0) and not e.foldable(4)
+    assert e.toggle_fold(0)
+    doc = e.document()
+    assert [doc.findBlockByNumber(n).isVisible() for n in range(5)] == [True, False, False, False, True]
+    e.toggle_fold(0)
+    assert all(doc.findBlockByNumber(n).isVisible() for n in range(doc.blockCount()))
+    assert not e.toggle_fold(4)                  # nothing indented below it
+
+
+def test_fold_all_and_cursor_reveals(qapp):
+    e = CodeEditor("x.py")
+    e.insertPlainText(CODE)
+    e.fold_all()
+    assert e.folded == {0, 5}
+    e.goto_line(3)                               # a jump into folded code opens the fold
+    assert not e.folded and e.document().findBlockByNumber(2).isVisible()
+    e.fold_all()
+    e.insertPlainText("z")                       # editing never happens inside hidden text
+    assert not e.folded
+
+
+def test_matching_brackets(qapp):
+    e = CodeEditor("x.py")
+    e.insertPlainText("f(a[1], (2))")
+    cursor = e.textCursor()
+    cursor.setPosition(2)                        # right after the first "("
+    e.setTextCursor(cursor)
+    assert e.matching_brackets() == (1, 11)
+    cursor.setPosition(4)
+    e.setTextCursor(cursor)                      # right after "["
+    assert e.matching_brackets() == (3, 5)
+    cursor.setPosition(0)
+    e.setTextCursor(cursor)
+    assert e.matching_brackets() is None
+
+
+# ---- run arguments, tests detection, options
+def test_split_args():
+    from bytebellcode import runner
+    assert runner.split_args("") == [] and runner.split_args("  a  b ") == ["a", "b"]
+    assert runner.split_args('--name "Milan Jansen" x') == ["--name", "Milan Jansen", "x"]
+
+
+def test_run_with_arguments(qapp, tmp_path):
+    from bytebellcode import runner
+    f = tmp_path / "args.py"
+    f.write_text("import sys\nprint('ARGS', sys.argv[1:])\n")
+    r = runner.Runner()
+    out, done = [], []
+    r.output.connect(lambda t, e: out.append(t))
+    r.finished.connect(lambda *a: done.append(a))
+    r.start(f, args='one "two words"')
+    assert wait_for(qapp, lambda: done)
+    assert "ARGS ['one', 'two words']" in "".join(out)
+
+
+def test_run_args_are_remembered_per_file(qapp, tmp_path):
+    w = MainWindow()
+    w.set_run_args(tmp_path / "a.py", "--fast")
+    w.set_run_args(tmp_path / "b.py", "x")
+    assert w.run_args(tmp_path / "a.py") == "--fast" and w.run_args(tmp_path / "c.py") == ""
+    w.set_run_args(tmp_path / "a.py", "")
+    assert w.run_args(tmp_path / "a.py") == ""
+    w.close()
+
+
+def test_detect_test_command(tmp_path):
+    from bytebellcode import testrun
+    assert testrun.detect(tmp_path) is None
+    (tmp_path / "go.mod").write_text("module x")
+    assert testrun.detect(tmp_path) == ("go test ./...", "go")
+    other = tmp_path / "js"
+    other.mkdir()
+    (other / "package.json").write_text('{"scripts": {"test": "jest"}}')
+    assert testrun.detect(other) == ("npm test", "npm")
+    py = tmp_path / "py"
+    (py / "tests").mkdir(parents=True)
+    cmd, name = testrun.detect(py)
+    assert name == "pytest" and cmd.endswith("-m pytest -q")
+
+
+def test_run_tests_in_terminal(qapp, tmp_path):
+    (tmp_path / "test_ok.py").write_text("def test_a():\n    assert 1 + 1 == 2\n")
+    w = MainWindow()
+    w.set_folder(str(tmp_path))
+    assert w.run_tests()
+    ok = wait_for(qapp, lambda: "passed" in w.terminal.output.toPlainText(), timeout=60)
+    assert ok, w.terminal.output.toPlainText()
+    w.close()
+
+
+def test_run_tests_without_tests_shows_card(qapp, tmp_path):
+    w = MainWindow()
+    w.set_folder(str(tmp_path))
+    assert w.run_tests() is None
+    assert "No tests" in w.card.text()
+    w.close()
+
+
+def test_format_on_save_and_recent_and_wrap(qapp, tmp_path):
+    f = tmp_path / "s.json"
+    f.write_text('{"a":1}')
+    w = MainWindow()
+    editor = w.open_path(f)
+    assert str(f.resolve()) in w.settings.value("recent", [], type=list)
+    w.act_format_on_save.setChecked(True)
+    w.toggle_format_on_save()
+    assert w.save(editor)
+    assert f.read_text() == '{\n  "a": 1\n}\n'
+    w.act_wrap.setChecked(True)
+    w.toggle_wrap()
+    from PyQt6.QtWidgets import QPlainTextEdit
+    assert editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+    w.fill_recent()
+    assert w.recent_menu.actions()
+    w.close()

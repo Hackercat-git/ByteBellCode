@@ -1,5 +1,6 @@
 """Run the current file with the right tool and stream the output. Chained steps (compile, then run) are supported."""
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -280,6 +281,18 @@ def build_steps(path, out_dir):
     return steps
 
 
+def split_args(text):
+    """Split a typed argument line into a list, honouring quotes. Bad quoting falls back to plain spaces."""
+    text = (text or "").strip()
+    if not text:
+        return []
+    try:
+        parts = shlex.split(text, posix=(os.name != "nt"))
+    except ValueError:
+        return text.split()
+    return [p[1:-1] if len(p) > 1 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
+
+
 def kill_tree(proc):
     """Stop the program and everything it started (on Windows kill() only ends the direct child)."""
     if os.name == "nt" and proc.processId():
@@ -309,16 +322,20 @@ class Runner(QObject):
     def is_running(self):
         return self.proc is not None
 
-    def start(self, path, debug=False):
-        """Run a file. debug=True (Python only) starts it under pdb, waiting at the first line."""
+    def start(self, path, debug=False, args=""):
+        """Run a file. debug=True (Python only) starts it under pdb, waiting at the first line.
+        args: command-line arguments for the program, as typed ("--fast \\"two words\\"")."""
         if self.proc is not None:
             return
         self.tmp = tempfile.mkdtemp(prefix="bytebellcode-")
+        extra = split_args(args)
         if debug:
             python = find_python() or sys.executable
             self.steps = [[python, "-u", "-m", "pdb", str(Path(str(path)).resolve())]]
         else:
             self.steps = build_steps(path, self.tmp)
+        if extra:
+            self.steps[-1] = self.steps[-1] + extra     # the arguments belong to the last step: the program itself
         self.cwd = str(Path(str(path)).resolve().parent)
         self.errors = ""
         self.stopped = False

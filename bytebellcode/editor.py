@@ -33,7 +33,7 @@ class _Gutter(QWidget):
         self.editor.paint_gutter(event)
 
     def mousePressEvent(self, event):
-        self.editor.gutter_click(int(event.position().y()))
+        self.editor.gutter_click(int(event.position().y()), int(event.position().x()))
 
 
 class CodeEditor(QPlainTextEdit):
@@ -64,7 +64,10 @@ class CodeEditor(QPlainTextEdit):
         self.highlighter = Highlighter(self.document())
         self.blockCountChanged.connect(self._update_margin)
         self.updateRequest.connect(self._scroll_gutter)
+        self.folded = set()           # first lines (0-based block numbers) of the folded blocks of code
+        self.cursorPositionChanged.connect(self._show_cursor_line)
         self.cursorPositionChanged.connect(self._refresh_marks)
+        self.textChanged.connect(self.unfold_all)
         self.textChanged.connect(self.clear_error)
         self.textChanged.connect(self._change_timer.start)
         self._update_margin()
@@ -142,7 +145,7 @@ class CodeEditor(QPlainTextEdit):
     # ---- gutter
     def gutter_width(self):
         digits = max(3, len(str(self.blockCount())))
-        return 14 + self.fontMetrics().horizontalAdvance("9") * digits
+        return 34 + self.fontMetrics().horizontalAdvance("9") * digits
 
     def _update_margin(self, *_):
         self.setViewportMargins(self.gutter_width(), 0, 0, 0)
@@ -180,7 +183,7 @@ class CodeEditor(QPlainTextEdit):
                     painter.setPen(QColor(theme.accent()))
                 else:
                     painter.setPen(QColor(theme.DIM))
-                painter.drawText(0, top, self.gutter.width() - 8, height, Qt.AlignmentFlag.AlignRight, str(number + 1))
+                painter.drawText(0, top, self.gutter.width() - 22, height, Qt.AlignmentFlag.AlignRight, str(number + 1))
                 if number + 1 in self.breakpoints:
                     painter.setBrush(QColor(theme.ERROR))
                     painter.setPen(Qt.PenStyle.NoPen)
@@ -191,6 +194,10 @@ class CodeEditor(QPlainTextEdit):
                     painter.drawPolygon([QPoint(2, top + 2), QPoint(2, top + height - 2), QPoint(11, top + height // 2)])
                 if number + 1 in self.changed_lines:
                     painter.fillRect(self.gutter.width() - 4, top, 3, max(1, bottom - top), change_colour)
+                if number in self.folded or self.foldable(number):
+                    painter.setPen(QColor(theme.accent() if number in self.folded else theme.DIM))
+                    painter.drawText(self.gutter.width() - 18, top, 12, height, Qt.AlignmentFlag.AlignCenter,
+                                     "▸" if number in self.folded else "▾")
             block = block.next()
             top = bottom
             bottom = top + round(self.blockBoundingRect(block).height())
@@ -205,6 +212,17 @@ class CodeEditor(QPlainTextEdit):
         cur.cursor = self.textCursor()
         cur.cursor.clearSelection()
         marks.append(cur)
+        pair = self.matching_brackets()
+        if pair:
+            for position in pair:
+                sel = QTextEdit.ExtraSelection()
+                sel.format = QTextCharFormat()
+                sel.format.setBackground(QColor(theme.accent()).darker(250 if theme.MODE == "dark" else 100))
+                sel.format.setForeground(QColor(theme.accent()) if theme.MODE == "dark" else QColor(theme.FG))
+                sel.cursor = self.textCursor()
+                sel.cursor.setPosition(position)
+                sel.cursor.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
+                marks.append(sel)
         if self.debug_line:
             block = self.document().findBlockByNumber(self.debug_line - 1)
             if block.isValid():
@@ -230,6 +248,35 @@ class CodeEditor(QPlainTextEdit):
                     marks.append(squiggle)
         self.setExtraSelections(marks)
         self.gutter.update()
+
+    def matching_brackets(self, limit=20000):
+        """(position, position) of the bracket next to the cursor and its partner, or None. Looks at most `limit` characters away."""
+        doc = self.document()
+        pos = self.textCursor().position()
+        open_, close = "([{", ")]}"
+        for at in (pos - 1, pos):
+            if at < 0 or at >= doc.characterCount() - 1:
+                continue
+            ch = doc.characterAt(at)
+            if ch in open_:
+                partner, step = close[open_.index(ch)], 1
+            elif ch in close:
+                partner, step = open_[close.index(ch)], -1
+            else:
+                continue
+            depth, i, seen = 0, at, 0
+            while 0 <= i < doc.characterCount() - 1 and seen < limit:
+                c = doc.characterAt(i)
+                if c == ch:
+                    depth += 1
+                elif c == partner:
+                    depth -= 1
+                    if depth == 0:
+                        return at, i
+                i += step
+                seen += 1
+            return None
+        return None
 
     def _word_selection(self, block):
         """A wavy underline under the name the error is about, when it is on the error line."""
@@ -270,9 +317,103 @@ class CodeEditor(QPlainTextEdit):
             self._refresh_marks()
 
     # ---- breakpoints and the debugger's current line
-    def gutter_click(self, y):
+    def gutter_click(self, y, x=0):
         cursor = self.cursorForPosition(QPoint(0, max(0, y)))
-        self.toggle_breakpoint(cursor.blockNumber() + 1)
+        if x >= self.gutter.width() - 20:
+            self.toggle_fold(cursor.blockNumber())
+        else:
+            self.toggle_breakpoint(cursor.blockNumber() + 1)
+
+    # ---- folding: a line followed by more deeply indented lines can hide them (works for Python, and for braces when indented)
+    @staticmethod
+    def _indent(text):
+        return len(text.expandtabs(4)) - len(text.expandtabs(4).lstrip())
+
+    def fold_end(self, number):
+        """Last block number that belongs to the block starting at line `number` (0-based), or None when nothing is indented below it."""
+        doc = self.document()
+        start = doc.findBlockByNumber(number)
+        if not start.isValid() or not start.text().strip():
+            return None
+        base = self._indent(start.text())
+        end, block = None, start.next()
+        while block.isValid():
+            text = block.text()
+            if text.strip():
+                if self._indent(text) <= base:
+                    break
+                end = block.blockNumber()
+            block = block.next()
+        return end
+
+    def foldable(self, number):
+        """Cheap check used while painting: the next non-empty line is indented deeper."""
+        block = self.document().findBlockByNumber(number)
+        if not block.text().strip():
+            return False
+        base = self._indent(block.text())
+        nxt = block.next()
+        while nxt.isValid() and not nxt.text().strip():
+            nxt = nxt.next()
+        return nxt.isValid() and self._indent(nxt.text()) > base
+
+    def toggle_fold(self, number=None):
+        number = self.textCursor().blockNumber() if number is None else number
+        if number in self.folded:
+            self.unfold(number)
+            return True
+        end = self.fold_end(number)
+        if end is None:
+            return False
+        doc = self.document()
+        first = doc.findBlockByNumber(number)
+        for n in range(number + 1, end + 1):
+            doc.findBlockByNumber(n).setVisible(False)
+        self.folded.add(number)
+        self._relayout(first, doc.findBlockByNumber(end))
+        cursor = self.textCursor()
+        if number < cursor.blockNumber() <= end:           # the cursor was inside what is now hidden
+            cursor.setPosition(first.position())
+            self.setTextCursor(cursor)
+        return True
+
+    def unfold(self, number):
+        end = self.fold_end(number)
+        doc = self.document()
+        for n in range(number + 1, (end if end is not None else number) + 1):
+            doc.findBlockByNumber(n).setVisible(True)
+        self.folded.discard(number)
+        self._relayout(doc.findBlockByNumber(number), doc.findBlockByNumber(end if end is not None else number))
+
+    def unfold_all(self):
+        if not self.folded:
+            return
+        doc = self.document()
+        block = doc.begin()
+        while block.isValid():
+            block.setVisible(True)
+            block = block.next()
+        self.folded.clear()
+        self._relayout(doc.begin(), doc.lastBlock())
+
+    def fold_all(self):
+        self.unfold_all()
+        done = -1
+        for n in range(self.blockCount()):
+            if n > done and self.fold_end(n) is not None and self._indent(self.document().findBlockByNumber(n).text()) == 0:
+                done = self.fold_end(n)
+                self.toggle_fold(n)
+
+    def _relayout(self, first, last):
+        doc = self.document()
+        doc.markContentsDirty(first.position(), last.position() + last.length() - first.position())
+        self.viewport().update()
+        self.gutter.update()
+
+    def _show_cursor_line(self):
+        """The cursor (search result, jump to line, error) is inside folded code: open the folds."""
+        if self.folded and not self.textCursor().block().isVisible():
+            self.unfold_all()
 
     def toggle_breakpoint(self, line=None):
         line = line or self.textCursor().blockNumber() + 1

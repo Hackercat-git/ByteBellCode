@@ -113,7 +113,14 @@ class TerminalPanel(QWidget):
         proc.errorOccurred.connect(lambda err: self._done(127) if err == QProcess.ProcessError.FailedToStart else None)
         self.proc = proc
         self.stop_button.setEnabled(True)
-        proc.start(program, args)
+        if os.name == "nt":
+            # cmd has its own quoting rules: hand it the line unchanged inside one pair of quotes (/s removes exactly that pair),
+            # otherwise a command that starts with a quoted path ("C:\Program Files\x.exe" ...) is not found
+            proc.setProgram(program)
+            proc.setNativeArguments('/d /s /c "' + text + '"')
+            proc.start()
+        else:
+            proc.start(program, args)
 
     def _done(self, code):
         if self.proc is None:

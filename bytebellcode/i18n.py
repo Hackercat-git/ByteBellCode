@@ -81,6 +81,12 @@ NL = {
     "Replace with": "Vervangen door", "Replace in all files": "Vervang in alle bestanden", "files": "bestanden",
     "Replace \"{a}\" with \"{b}\" in all files? Use Git to undo it.": "\"{a}\" vervangen door \"{b}\" in alle bestanden? Met Git kun je het ongedaan maken.",
     "skipped {n} files (unsaved or not text)": "{n} bestanden overgeslagen (niet opgeslagen of geen tekst)",
+    "Run arguments...": "Argumenten...", "Arguments for {name}": "Argumenten voor {name}", "Run tests": "Tests uitvoeren",
+    "No tests found in this folder.": "Geen tests gevonden in deze map.", "Running tests with {tool}...": "Tests draaien met {tool}...",
+    "Install Python package...": "Python-pakket installeren...", "Package name (for example requests)": "Pakketnaam (bijvoorbeeld requests)",
+    "That is not a valid package name.": "Dat is geen geldige pakketnaam.", "Format on save": "Opmaken bij opslaan",
+    "Word wrap": "Regels afbreken", "Fold / unfold": "Inklappen / uitklappen", "Fold all": "Alles inklappen",
+    "Unfold all": "Alles uitklappen", "Open recent": "Recent geopend",
 }
 
 _nl = None

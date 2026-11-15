@@ -18,7 +18,7 @@ Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackerca
 - Find/replace (Ctrl+F, Ctrl+H), go to line (Ctrl+G), search in all files (Ctrl+Shift+F), text size (Ctrl +/-/0)
 - Changed lines are marked in the gutter; files changed by other programs are reloaded; file tree with new/rename/move to trash
 - Syntax colours for 17 languages (Python, JavaScript, Java, C/C++, Go, Rust, PHP, Ruby, Lua, Perl, R, Julia, SQL, PowerShell, Batch, Bash, JSON); dark and light theme
-- Like the big IDEs: command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab), format file (Ctrl+Alt+L), duplicate/move/delete line, replace in all files
+- Like the big IDEs: command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab), format file (Ctrl+Alt+L), duplicate/move/delete line, replace in all files, code folding, bracket matching, word wrap, run arguments, run tests (F7), install Python packages, open recent, format on save
 - **Debugger for Python** (F6): click the gutter or press F9 for a breakpoint, step over (F10), into (F11), out (Shift+F11), continue (F8), variables panel
 
 **Developer and security tools**

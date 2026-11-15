@@ -26,8 +26,10 @@
 - [x] Run: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch, PowerShell
 - [ ] Language server (LSP): go to definition, hover docs (word completion exists)
 - [ ] Debugger for other languages (debug adapter protocol)
-- [ ] Code folding, multi-cursor, split view
-- [ ] Run configurations (arguments, working folder), Python environment picker, run tests
+- [x] Code folding (click the arrow in the gutter, or Ctrl+Shift+[), matching bracket highlight, word wrap (Alt+Z)
+- [x] Run arguments per file, Run tests (F7: pytest, npm, cargo, go, maven, gradle), install a Python package from the Run menu, Open recent, format on save
+- [ ] Multi-cursor, split view
+- [ ] Python environment picker (venv)
 - [ ] Python extensions
 
 ## C. Security / CTF
