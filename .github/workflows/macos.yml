@@ -1,0 +1,27 @@
+name: macOS build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build .app and .dmg
+        run: packaging/macos/build.sh python
+      - name: Self-test the built app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          "dist/ByteBell Code.app/Contents/MacOS/ByteBell Code" --selftest "$RUNNER_TEMP/selftest.txt"
+          cat "$RUNNER_TEMP/selftest.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bytebellcode-macos
+          path: dist/ByteBellCode-*-macos-*.dmg
