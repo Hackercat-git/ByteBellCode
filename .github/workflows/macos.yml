@@ -7,7 +7,10 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        os: [macos-latest, macos-15-intel]   # Apple Silicon and Intel
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,5 +26,5 @@ jobs:
           cat "$RUNNER_TEMP/selftest.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: bytebellcode-macos
+          name: bytebellcode-macos-${{ matrix.os }}
           path: dist/ByteBellCode-*-macos-*.dmg

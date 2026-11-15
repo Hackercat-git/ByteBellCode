@@ -24,12 +24,13 @@
 - [x] Debugger for Python (pdb): breakpoints in the gutter (F9), Debug (F6), step over/into/out, continue, variables panel
 - [x] Replace in all files, duplicate/move/delete line (Ctrl+D, Alt+Up/Down, Ctrl+Shift+K)
 - [x] Run: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch, PowerShell
-- [ ] Language server (LSP): go to definition, hover docs (word completion exists)
+- [x] Language server (LSP, 0.6): errors and warnings while you type, completion, go to definition (F12), info (Ctrl+I); uses pyright, pylsp, typescript-language-server, gopls, rust-analyzer, clangd... when installed (tried with pylsp)
 - [ ] Debugger for other languages (debug adapter protocol)
 - [x] Code folding (click the arrow in the gutter, or Ctrl+Shift+[), matching bracket highlight, word wrap (Alt+Z)
 - [x] Run arguments per file, Run tests (F7: pytest, npm, cargo, go, maven, gradle), install a Python package from the Run menu, Open recent, format on save
-- [ ] Multi-cursor, split view
-- [ ] Python environment picker (venv)
+- [x] Multi-cursor (Alt+click, Ctrl+Shift+D next match, Ctrl+Alt+Up/Down), split view (Ctrl+\)
+- [x] Python environment picker (Run > Choose Python, project venvs are found by themselves)
+- [x] Gutter shows changes since the last commit (orange changed, green new, red removed)
 - [ ] Python extensions
 
 ## C. Security / CTF
@@ -49,5 +50,5 @@
 - [ ] Code signing, installer built and tried end to end (needs Inno Setup)
 
 ## Later
-- [ ] macOS build
+- [x] macOS build (0.6): `packaging/macos/build.sh` makes a .app and .dmg (tried on an Apple Silicon Mac); CI workflow for Apple Silicon and Intel; ad-hoc signed, no Apple developer signature yet
 - [ ] Rewrite hot paths in C++ only if Python becomes too slow (measure first)

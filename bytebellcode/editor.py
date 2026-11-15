@@ -4,12 +4,12 @@ import os
 import re
 from pathlib import Path
 
-from PyQt6.QtCore import QPoint, QRect, QSize, QStringListModel, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, QStringListModel, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat
-from PyQt6.QtWidgets import QCompleter, QPlainTextEdit, QTextEdit, QWidget
+from PyQt6.QtWidgets import QCompleter, QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
 from . import theme
-from . import snippets
+from . import gitbase, snippets
 from .highlight import LANGUAGES, Highlighter, language_for
 
 INDENT = "    "
@@ -46,9 +46,16 @@ class CodeEditor(QPlainTextEdit):
         self.mtime = None
         self._completer = None
         self.baseline = None         # the saved text, line by line; None for a new file
-        self.changed_lines = set()    # line numbers (1-based) that differ from the saved text
+        self.changed_lines = set()    # line numbers (1-based) that differ from the last commit (or the saved text): changed
+        self.added_lines = set()      # ... new
+        self.deleted_lines = set()    # ... lines were removed just before this one
+        self.git_head = None          # the text in the last commit, None when the file is not in git
         self.breakpoints = set()      # line numbers (1-based) where the debugger stops
         self.debug_line = None        # the line the debugger is waiting at
+        self.extra_cursors = []       # more cursors, besides the normal one (multi-cursor editing)
+        self.lsp = None               # the language server manager (lsp.Manager) when one serves this file
+        self.diagnostics = []         # what the language server found: dicts with line, col, end_line, end_col, severity, message
+        self._lsp_texts = {}          # completion label -> text to insert, for the list that is on screen
         self.too_big = False          # very large files are shown without colours to stay fast
         self._change_timer = QTimer(self)
         self._change_timer.setSingleShot(True)
@@ -117,29 +124,44 @@ class CodeEditor(QPlainTextEdit):
         self.set_path(target)
         self._reset_baseline()
 
-    # ---- marks for changed lines (compared with the saved text)
+    # ---- marks for changed lines: compared with the last commit when the file is in git, else with the saved text
     def _reset_baseline(self):
         try:
             self.mtime = os.path.getmtime(self.path) if self.path else None   # to tell our own saves from outside changes
         except OSError:
             self.mtime = None
-        self.baseline = self.toPlainText().split("\n")
+        self.git_head = gitbase.head_text(self.path)
+        self.baseline = (self.git_head if self.git_head is not None else self.toPlainText()).split("\n")
         self.changed_lines = set()
+        self.added_lines = set()
+        self.deleted_lines = set()
+        self.recompute_changes()
         self.gutter.update()
+
+    def refresh_git_baseline(self):
+        """Look at git again (after a commit or a checkout)."""
+        if self.path and (self.git_head is not None or self.baseline is not None):
+            head = gitbase.head_text(self.path)
+            if head != self.git_head:
+                self.git_head = head
+                self.baseline = (head if head is not None else self.toPlainText()).split("\n")
+                self.recompute_changes()
 
     def recompute_changes(self):
         if self.baseline is None or self.blockCount() > 6000:
             return
         now = self.toPlainText().split("\n")
-        changed = set()
+        changed, added, deleted = set(), set(), set()
         matcher = difflib.SequenceMatcher(None, self.baseline, now, autojunk=False)
         for tag, _i1, _i2, j1, j2 in matcher.get_opcodes():
-            if tag in ("replace", "insert"):
+            if tag == "insert":
+                added.update(range(j1 + 1, j2 + 1))
+            elif tag == "replace":
                 changed.update(range(j1 + 1, j2 + 1))
             elif tag == "delete":
-                changed.add(min(j1 + 1, len(now)))      # mark the line after a deletion
-        if changed != self.changed_lines:
-            self.changed_lines = changed
+                deleted.add(min(j1 + 1, len(now)))      # a red mark at the line after the deleted lines
+        if (changed, added, deleted) != (self.changed_lines, self.added_lines, self.deleted_lines):
+            self.changed_lines, self.added_lines, self.deleted_lines = changed, added, deleted
             self.gutter.update()
 
     # ---- gutter
@@ -169,6 +191,8 @@ class CodeEditor(QPlainTextEdit):
         painter.fillRect(event.rect(), QColor(theme.BG))
         painter.fillRect(self.gutter.width() - 1, event.rect().top(), 1, event.rect().height(), QColor(theme.BORDER))
         change_colour = QColor("#F5A623")
+        bad_lines = {d["line"] for d in self.diagnostics if d["severity"] == "error"}
+        warning_lines = {d["line"] for d in self.diagnostics if d["severity"] == "warning"}
         block = self.firstVisibleBlock()
         number = block.blockNumber()
         top = round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
@@ -177,8 +201,10 @@ class CodeEditor(QPlainTextEdit):
         height = self.fontMetrics().height()
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
-                if number + 1 == self.error_line:
+                if number + 1 == self.error_line or number in bad_lines:
                     painter.setPen(QColor(theme.ERROR))
+                elif number in warning_lines:
+                    painter.setPen(QColor("#F5A623"))
                 elif number == current:
                     painter.setPen(QColor(theme.accent()))
                 else:
@@ -194,6 +220,10 @@ class CodeEditor(QPlainTextEdit):
                     painter.drawPolygon([QPoint(2, top + 2), QPoint(2, top + height - 2), QPoint(11, top + height // 2)])
                 if number + 1 in self.changed_lines:
                     painter.fillRect(self.gutter.width() - 4, top, 3, max(1, bottom - top), change_colour)
+                elif number + 1 in self.added_lines:
+                    painter.fillRect(self.gutter.width() - 4, top, 3, max(1, bottom - top), QColor("#3FB950"))
+                if number + 1 in self.deleted_lines:
+                    painter.fillRect(self.gutter.width() - 8, top, 7, 2, QColor(theme.ERROR))
                 if number in self.folded or self.foldable(number):
                     painter.setPen(QColor(theme.accent() if number in self.folded else theme.DIM))
                     painter.drawText(self.gutter.width() - 18, top, 12, height, Qt.AlignmentFlag.AlignCenter,
@@ -223,6 +253,16 @@ class CodeEditor(QPlainTextEdit):
                 sel.cursor.setPosition(position)
                 sel.cursor.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
                 marks.append(sel)
+        for c in self.extra_cursors:
+            if c.hasSelection():
+                sel = QTextEdit.ExtraSelection()
+                sel.format.setBackground(QColor(theme.accent()).darker(250 if theme.MODE == "dark" else 100))
+                sel.cursor = c
+                marks.append(sel)
+        for d in self.diagnostics[:300]:
+            squiggle = self._diagnostic_selection(d)
+            if squiggle is not None:
+                marks.append(squiggle)
         if self.debug_line:
             block = self.document().findBlockByNumber(self.debug_line - 1)
             if block.isValid():
@@ -248,6 +288,77 @@ class CodeEditor(QPlainTextEdit):
                     marks.append(squiggle)
         self.setExtraSelections(marks)
         self.gutter.update()
+
+    # ---- errors and warnings from the language server
+    SEVERITY_COLOUR = {"error": "#FF5370", "warning": "#F5A623", "info": "#82AAFF", "hint": "#8A9BA0"}
+
+    def set_diagnostics(self, items):
+        self.diagnostics = list(items)
+        self._refresh_marks()
+
+    def _diagnostic_range(self, d):
+        doc = self.document()
+        first, last = doc.findBlockByNumber(d["line"]), doc.findBlockByNumber(d["end_line"])
+        if not first.isValid() or not last.isValid():
+            return None
+        start = first.position() + min(d["col"], max(0, first.length() - 1))
+        end = last.position() + min(d["end_col"], max(0, last.length() - 1))
+        if end <= start:
+            end = min(start + 1, first.position() + max(0, first.length() - 1))      # an empty range: underline one character
+        return start, end
+
+    def _diagnostic_selection(self, d):
+        span = self._diagnostic_range(d)
+        if span is None or span[1] <= span[0]:
+            return None
+        sel = QTextEdit.ExtraSelection()
+        sel.format = QTextCharFormat()
+        sel.format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
+        sel.format.setUnderlineColor(QColor(self.SEVERITY_COLOUR.get(d["severity"], "#FF5370")))
+        sel.cursor = self.textCursor()
+        sel.cursor.setPosition(span[0])
+        sel.cursor.setPosition(span[1], QTextCursor.MoveMode.KeepAnchor)
+        return sel
+
+    def diagnostics_at(self, position):
+        """The messages whose underlined part covers this text position."""
+        found = []
+        for d in self.diagnostics:
+            span = self._diagnostic_range(d)
+            if span and span[0] <= position <= span[1]:
+                found.append(f"{d['severity']}: {d['message']}")
+        return found
+
+    def diagnostic_counts(self):
+        """(errors, warnings)."""
+        return (sum(d["severity"] == "error" for d in self.diagnostics), sum(d["severity"] == "warning" for d in self.diagnostics))
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip and self.diagnostics:
+            messages = self.diagnostics_at(self.cursorForPosition(event.pos()).position())
+            if messages:
+                QToolTip.showText(event.globalPos(), " | ".join(messages[:3]), self)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().event(event)
+
+    def show_info(self):
+        """Ctrl+I: what the language server says about the name under the cursor (or the errors on this spot)."""
+        messages = self.diagnostics_at(self.textCursor().position())
+        if self.lsp is not None and self.lsp.hover(self, lambda text: self._show_tip(" | ".join(messages + ([text] if text else [])))):
+            return True
+        if messages:
+            self._show_tip(" | ".join(messages))
+            return True
+        return False
+
+    def _show_tip(self, text):
+        if text:
+            QToolTip.showText(self.viewport().mapToGlobal(self.cursorRect().bottomLeft()), text[:1500], self)
+
+    def go_to_definition(self):
+        return self.lsp is not None and self.lsp.go_to_definition(self)
 
     def matching_brackets(self, limit=20000):
         """(position, position) of the bracket next to the cursor and its partner, or None. Looks at most `limit` characters away."""
@@ -592,32 +703,180 @@ class CodeEditor(QPlainTextEdit):
         return sorted((w for w in words if w.startswith(prefix) and w != prefix), key=lambda w: (w.lower(), w))
 
     def complete(self):
-        """Insert the only match, or show a list. Returns the matches."""
+        """Insert the only match, or show a list. With a language server the answer comes a moment later."""
+        if self.lsp is not None and self.lsp.complete(self, self._lsp_completions):
+            return []
+        return self._complete_words()
+
+    def _lsp_completions(self, items):
+        prefix = self._prefix()
+        wanted = [(label, text) for label, text, _detail in items if label.lower().startswith(prefix.lower()) or not prefix]
+        if not wanted:
+            self._complete_words()
+            return
+        self._lsp_texts = dict(wanted)
+        labels = sorted(self._lsp_texts, key=lambda w: (w.lower(), w))[:200]
+        if len(labels) == 1:
+            self.insert_completion(labels[0])
+        else:
+            self._show_list(labels, prefix)
+
+    def _complete_words(self):
         prefix = self._prefix()
         matches = self.completions(prefix)
+        self._lsp_texts = {}
         if len(matches) == 1:
             self.insert_completion(matches[0])
         elif matches:
-            if self._completer is None:
-                self._completer = QCompleter(self)
-                self._completer.setWidget(self)
-                self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-                self._completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
-                self._completer.activated.connect(self.insert_completion)
-            self._completer.setModel(QStringListModel(matches, self._completer))
-            self._completer.setCompletionPrefix(prefix)
-            popup = self._completer.popup()
-            rect = self.cursorRect()
-            rect.setWidth(popup.sizeHintForColumn(0) + popup.verticalScrollBar().sizeHint().width() + 20)
-            self._completer.complete(rect)
+            self._show_list(matches, prefix)
         return matches
 
+    def _show_list(self, matches, prefix):
+        if self._completer is None:
+            self._completer = QCompleter(self)
+            self._completer.setWidget(self)
+            self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            self._completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            self._completer.activated.connect(self.insert_completion)
+        self._completer.setModel(QStringListModel(matches, self._completer))
+        self._completer.setCompletionPrefix(prefix)
+        popup = self._completer.popup()
+        rect = self.cursorRect()
+        rect.setWidth(popup.sizeHintForColumn(0) + popup.verticalScrollBar().sizeHint().width() + 20)
+        self._completer.complete(rect)
+
     def insert_completion(self, word):
+        word = self._lsp_texts.get(word, word)
         cursor = self.textCursor()
         prefix = self._prefix()
         cursor.movePosition(QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor, len(prefix))
         cursor.insertText(word)
         self.setTextCursor(cursor)
+
+    # ---- several cursors: Alt+click adds one, Ctrl+Shift+D selects the next match, Ctrl+Alt+Up/Down adds one on the next line
+    def all_cursors(self):
+        return [self.textCursor()] + self.extra_cursors
+
+    def clear_cursors(self):
+        if self.extra_cursors:
+            self.extra_cursors = []
+            self._refresh_marks()
+            self.viewport().update()
+
+    def add_cursor(self, position, anchor=None):
+        """Add one more cursor (with a selection when anchor is given). Returns False when there is one already."""
+        cursor = QTextCursor(self.document())
+        cursor.setPosition(position if anchor is None else anchor)
+        if anchor is not None:
+            cursor.setPosition(position, QTextCursor.MoveMode.KeepAnchor)
+        for other in self.all_cursors():
+            if other.position() == cursor.position() and other.anchor() == cursor.anchor():
+                return False
+        self.extra_cursors.append(cursor)
+        self._refresh_marks()
+        self.viewport().update()
+        return True
+
+    def select_next_occurrence(self):
+        """First press selects the word under the cursor, each next press adds a cursor on the next match. Returns True when it did something."""
+        main = self.textCursor()
+        if not main.hasSelection():
+            main.select(QTextCursor.SelectionType.WordUnderCursor)
+            if not main.hasSelection():
+                return False
+            self.setTextCursor(main)
+            return True
+        text = main.selectedText()
+        doc = self.document()
+        start = max(c.selectionEnd() for c in self.all_cursors())
+        found = doc.find(text, start, QTextDocument.FindFlag.FindCaseSensitively)
+        if found.isNull():
+            found = doc.find(text, 0, QTextDocument.FindFlag.FindCaseSensitively)
+        if found.isNull():
+            return False
+        return self.add_cursor(found.position(), found.anchor())
+
+    def add_cursor_line(self, delta):
+        """Add a cursor one line above (-1) or below (+1) the outermost cursor, in the same column."""
+        cursors = self.all_cursors()
+        edge = max(cursors, key=lambda c: c.blockNumber() * delta)
+        block = self.document().findBlockByNumber(edge.blockNumber() + delta)
+        if not block.isValid():
+            return False
+        return self.add_cursor(block.position() + min(edge.positionInBlock(), len(block.text())))
+
+    def _merge_cursors(self):
+        seen, keep = {self.textCursor().position()}, []
+        for c in self.extra_cursors:
+            if c.position() not in seen:
+                seen.add(c.position())
+                keep.append(c)
+        self.extra_cursors = keep
+
+    def _each_cursor(self, action):
+        """Run action(cursor) for the main cursor and every extra one as one undo step."""
+        guard = QTextCursor(self.document())
+        guard.beginEditBlock()
+        main = self.textCursor()
+        for c in self.extra_cursors:
+            action(c)
+        action(main)
+        guard.endEditBlock()
+        self.setTextCursor(main)
+        self._merge_cursors()
+        self._refresh_marks()
+        self.viewport().update()
+
+    def _multi_key(self, event):
+        """Typing with several cursors. Returns True when the key was handled here."""
+        key, mods, text = event.key(), event.modifiers(), event.text()
+        move = {Qt.Key.Key_Left: QTextCursor.MoveOperation.Left, Qt.Key.Key_Right: QTextCursor.MoveOperation.Right,
+                Qt.Key.Key_Up: QTextCursor.MoveOperation.Up, Qt.Key.Key_Down: QTextCursor.MoveOperation.Down,
+                Qt.Key.Key_Home: QTextCursor.MoveOperation.StartOfLine, Qt.Key.Key_End: QTextCursor.MoveOperation.EndOfLine}
+        shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
+        plain = not mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier)
+        if key == Qt.Key.Key_Escape:
+            self.clear_cursors()
+            return True
+        if key in move and plain:
+            mode = QTextCursor.MoveMode.KeepAnchor if shift else QTextCursor.MoveMode.MoveAnchor
+            self._each_cursor(lambda c: c.movePosition(move[key], mode))
+            return True
+        if key == Qt.Key.Key_Backspace and plain:
+            self._each_cursor(lambda c: c.removeSelectedText() if c.hasSelection() else c.deletePreviousChar())
+            return True
+        if key == Qt.Key.Key_Delete and plain:
+            self._each_cursor(lambda c: c.removeSelectedText() if c.hasSelection() else c.deleteChar())
+            return True
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            def newline(c):
+                line = c.block().text()
+                c.insertText("\n" + line[:len(line) - len(line.lstrip(" \t"))])
+            self._each_cursor(newline)
+            return True
+        if key == Qt.Key.Key_Tab and not mods:
+            self._each_cursor(lambda c: c.insertText(INDENT))
+            return True
+        if text and text.isprintable() and not (mods & Qt.KeyboardModifier.ControlModifier and not mods & Qt.KeyboardModifier.AltModifier):
+            self._each_cursor(lambda c: c.insertText(text))
+            return True
+        return key in (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Meta)   # a lone modifier key: nothing to do
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.AltModifier:
+            self.add_cursor(self.cursorForPosition(event.position().toPoint()).position())
+            return
+        self.clear_cursors()
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.extra_cursors:
+            painter = QPainter(self.viewport())
+            for c in self.extra_cursors:
+                rect = self.cursorRect(c)
+                painter.fillRect(rect.x(), rect.y(), 2, rect.height(), QColor(theme.accent()))
+            painter.end()
 
     # ---- typing helpers
     def _around(self):
@@ -658,6 +917,23 @@ class CodeEditor(QPlainTextEdit):
         key = event.key()
         mods = event.modifiers()
         text = event.text()
+        ctrl_alt = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+        if key == Qt.Key.Key_D and mods == Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier:
+            self.select_next_occurrence()
+            return
+        if key == Qt.Key.Key_F12 and not mods:
+            self.go_to_definition()
+            return
+        if key == Qt.Key.Key_I and mods == Qt.KeyboardModifier.ControlModifier:
+            self.show_info()
+            return
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down) and mods == ctrl_alt:
+            self.add_cursor_line(1 if key == Qt.Key.Key_Down else -1)
+            return
+        if self.extra_cursors and not (self._completer is not None and self._completer.popup().isVisible()):
+            if self._multi_key(event):
+                return
+            self.clear_cursors()
         if self._completer is not None and self._completer.popup().isVisible() and key in (
                 Qt.Key.Key_Enter, Qt.Key.Key_Return, Qt.Key.Key_Escape, Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
             event.ignore()           # the popup list handles these keys

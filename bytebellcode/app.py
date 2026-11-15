@@ -9,10 +9,10 @@ from pathlib import Path
 from PyQt6.QtCore import QDir, QFile, QFileSystemWatcher, QSettings, QSortFilterProxyModel, Qt
 from PyQt6.QtGui import QAction, QColor, QFileSystemModel, QKeySequence, QTextCharFormat
 from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel, QLineEdit, QMainWindow,
-                             QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QTreeWidget,
+                             QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QToolBar, QTreeView, QTreeWidget,
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import __version__, ai, debugger, explain, formatter, palette, runner, secrets_scan, testrun, theme
+from . import __version__, ai, debugger, explain, formatter, lsp, palette, runner, secrets_scan, testrun, theme, venvs
 from .editor import DEFAULT_FONT, CodeEditor
 from .findbar import FindBar
 from .gitpanel import GitPanel
@@ -74,6 +74,9 @@ class MainWindow(QMainWindow):
         self._dbg_buf = ""
         self._dbg_editor = None
         self.ai_thread = None
+        self.lsp = lsp.Manager(self)                       # language servers (errors, completion, go to definition)
+        self.lsp.enabled = self.settings.value("lsp", True, type=bool)
+        self.lsp.jump.connect(lambda path, line, col: self.open_at(path, line + 1))
         self.last_explained = None
         self._strip_prefix = ""
 
@@ -90,7 +93,12 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout(center)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addWidget(self.tabs, 1)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(self.tabs)
+        self.split_view = None            # a second view of the current file, shown to the right (View > Split view)
+        self.split_source = None
+        column.addWidget(self.splitter, 1)
         column.addWidget(self.findbar)
         self.setCentralWidget(center)
 
@@ -177,6 +185,7 @@ class MainWindow(QMainWindow):
     def _build_panels(self):
         """Git, Search and Terminal share the bottom area with Output (as tabs) and are hidden until asked for."""
         self.git_panel = GitPanel(self)
+        self.git_panel.refreshed.connect(self.refresh_git_marks)
         self.search_panel = SearchPanel(self)
         self.terminal = TerminalPanel()
         self.git_dock = self._tab_dock(tr("Git"), self.git_panel)
@@ -231,6 +240,11 @@ class MainWindow(QMainWindow):
     def show_terminal(self):
         self.show_dock(self.terminal_dock)
         self.terminal.input.setFocus()
+
+    def refresh_git_marks(self):
+        """The git status changed (a commit, for example): redo the coloured marks in the gutters."""
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).refresh_git_baseline()
 
     def sync_git(self, *_):
         if not hasattr(self, "git_panel"):
@@ -332,9 +346,15 @@ class MainWindow(QMainWindow):
         self.act_args = self._action(tr("Run arguments..."), self.edit_run_args)
         self.act_tests = self._action(tr("Run tests"), self.run_tests, "F7")
         self.act_pip = self._action(tr("Install Python package..."), self.install_package)
+        self.act_python = self._action(tr("Choose Python..."), self.choose_python)
         self.act_format_on_save = self._action(tr("Format on save"), self.toggle_format_on_save, None, True)
         self.act_format_on_save.setChecked(self.settings.value("format_on_save", False, type=bool))
         self.act_wrap = self._action(tr("Word wrap"), self.toggle_wrap, "Alt+Z", True)
+        self.act_split = self._action(tr("Split view"), self.toggle_split, "Ctrl+\\", True)
+        self.act_lsp = self._action(tr("Language server"), self.toggle_lsp, None, True)
+        self.act_lsp.setChecked(self.lsp.enabled)
+        self.act_definition = self._action(tr("Go to definition"), lambda: self.current() and self.current().go_to_definition(), "F12")
+        self.act_info = self._action(tr("Show info"), lambda: self.current() and self.current().show_info(), "Ctrl+I")
         self.act_wrap.setChecked(self.settings.value("wrap", False, type=bool))
         self.act_fold = self._action(tr("Fold / unfold"), lambda: self.current() and self.current().toggle_fold(), "Ctrl+Shift+[")
         self.act_fold_all = self._action(tr("Fold all"), lambda: self.current() and self.current().fold_all())
@@ -375,6 +395,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.act_args)
         m.addAction(self.act_tests)
         m.addAction(self.act_pip)
+        m.addAction(self.act_python)
         m.addSeparator()
         for a in (self.act_debug, self.act_breakpoint, self.act_step_over, self.act_step_into, self.act_step_out,
                   self.act_continue):
@@ -383,6 +404,10 @@ class MainWindow(QMainWindow):
         m.addAction(self.act_learn)
         m.addAction(self.act_light)
         m.addAction(self.act_wrap)
+        m.addAction(self.act_split)
+        m.addSeparator()
+        for a in (self.act_definition, self.act_info, self.act_lsp):
+            m.addAction(a)
         for a in (self.act_bigger, self.act_smaller, self.act_reset_zoom):
             m.addAction(a)
         self.addAction(self.act_bigger2)
@@ -438,6 +463,7 @@ class MainWindow(QMainWindow):
         editor.document().modificationChanged.connect(lambda _m, e=editor: self.refresh_title(e))
         editor.cursorPositionChanged.connect(self.update_status)
         self.apply_wrap(editor)
+        self.lsp_attach(editor)
         i = self.tabs.addTab(editor, self.tab_title(editor))
         self.tabs.setCurrentIndex(i)
         editor.setFocus()
@@ -573,6 +599,7 @@ class MainWindow(QMainWindow):
             self.search_panel.set_root(folder)
             self.terminal.set_cwd(folder)
             self.sync_git()
+        self.apply_python_choice(folder)
 
     def open_path(self, path):
         path = str(Path(path).resolve())
@@ -640,6 +667,9 @@ class MainWindow(QMainWindow):
     def close_tab(self, index):
         editor = self.tabs.widget(index)
         if self.maybe_save(editor):
+            if editor is self.split_source:
+                self.close_split()
+            self.lsp.detach(editor)
             self.tabs.removeTab(index)
             if self.tabs.count() == 0:
                 self.new_file()
@@ -668,6 +698,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self.runner.stop()
+        self.lsp.stop_all()
         self.save_session()
         event.accept()
 
@@ -686,6 +717,8 @@ class MainWindow(QMainWindow):
         self.settings.setValue("font_size", self.font_size)
         for i in range(self.tabs.count()):
             self.tabs.widget(i).set_font_size(self.font_size)
+        if self.split_view is not None:
+            self.split_view.set_font_size(self.font_size)
 
     # ------------------------------------------------------------------ running
     def append_output(self, text, is_error):
@@ -812,6 +845,91 @@ class MainWindow(QMainWindow):
         self.settings.setValue("wrap", on)
         for i in range(self.tabs.count()):
             self.apply_wrap(self.tabs.widget(i))
+        if self.split_view is not None:
+            self.apply_wrap(self.split_view)
+
+    # ---- language servers
+    def lsp_attach(self, editor):
+        """Start (or reuse) the language server for this file's language; nothing happens when none is installed."""
+        if editor.path:
+            self.lsp.attach(editor, self.settings.value("folder", "") or str(Path(editor.path).parent))
+
+    def toggle_lsp(self):
+        self.lsp.enabled = self.act_lsp.isChecked()
+        self.settings.setValue("lsp", self.lsp.enabled)
+        if self.lsp.enabled:
+            for i in range(self.tabs.count()):
+                self.lsp_attach(self.tabs.widget(i))
+        else:
+            self.lsp.stop_all()
+            for i in range(self.tabs.count()):
+                self.tabs.widget(i).set_diagnostics([])
+        self.update_status()
+
+    # ---- split view: the same file in a second pane (edits show up in both, each pane has its own cursor and scroll position)
+    def toggle_split(self):
+        if self.split_view is not None:
+            self.close_split()
+            return
+        source = self.current()
+        if source is None:
+            self.act_split.setChecked(False)
+            return
+        view = CodeEditor()
+        view.setDocument(source.document())
+        view.highlighter = source.highlighter          # the colours come from the first view's highlighter
+        view.path = source.path
+        view.set_font_size(self.font_size)
+        self.apply_wrap(view)
+        self.split_view, self.split_source = view, source
+        self.splitter.addWidget(view)
+        total = max(2, self.splitter.width())
+        self.splitter.setSizes([total // 2, total // 2])
+        self.act_split.setChecked(True)
+        view.setFocus()
+
+    def close_split(self):
+        view = self.split_view
+        if view is None:
+            return
+        self.split_view = self.split_source = None
+        view.hide()
+        view.setParent(None)
+        view.deleteLater()
+        self.act_split.setChecked(False)
+
+    # ---- which Python runs the programs: a virtual environment of the project, or another interpreter
+    def _python_choices(self):
+        try:
+            return json.loads(self.settings.value("pythons", "{}"))
+        except ValueError:
+            return {}
+
+    def apply_python_choice(self, folder):
+        """Use the Python chosen for this folder, else the project's own virtual environment, else the automatic one."""
+        chosen = self._python_choices().get(str(folder))
+        if not chosen or not Path(chosen).exists():
+            found = venvs.project_venvs(folder, depth=0)
+            chosen = found[0][1] if found else None
+        runner.set_python(chosen)
+        self.update_status()
+        return chosen
+
+    def choose_python(self):
+        folder = self.settings.value("folder", "")
+        entries = [(tr("Automatic"), "")] + [(f"{label}    {path}" if label != path else path, path)
+                                             for label, path in venvs.choices(folder)]
+        path = palette.pick(self, entries, tr("Pick the Python to run with..."))
+        if path is None:
+            return
+        choices = self._python_choices()
+        choices[str(folder)] = path
+        self.settings.setValue("pythons", json.dumps(choices))
+        runner.set_python(path or None)
+        if not path:
+            self.apply_python_choice(folder)
+        self.update_status()
+        self.statusBar().showMessage(tr("Python: {path}").format(path=runner.find_python() or "-"), 6000)
 
     def apply_wrap(self, editor):
         mode = QPlainTextEdit.LineWrapMode.WidgetWidth if self.act_wrap.isChecked() else QPlainTextEdit.LineWrapMode.NoWrap
@@ -1080,7 +1198,12 @@ class MainWindow(QMainWindow):
             return
         c = editor.textCursor()
         lang = editor.language or "text"
+        errors, warnings = editor.diagnostic_counts()
+        server = self.lsp.status(editor)
+        env = runner.chosen_python()
         self.statusBar().showMessage(f"{tr('Line {n}').format(n=c.blockNumber() + 1)}, {c.positionInBlock() + 1}   |   {lang}"
+                                     + (f"   |   {server}  ✗{errors} ⚠{warnings}" if server else "")
+                                     + (("   |   " + Path(env).parent.parent.name) if env and lang == "python" else "")
                                      + ("   |   " + tr("Learn mode") if self.act_learn.isChecked() else ""))
 
     def about(self):

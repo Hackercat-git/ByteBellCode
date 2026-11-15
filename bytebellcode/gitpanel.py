@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                              QPushButton, QVBoxLayout, QWidget)
 
@@ -101,6 +102,8 @@ def commit(repo, message):
 
 
 class GitPanel(QWidget):
+    refreshed = pyqtSignal()           # the status was read again (after a commit, stage, checkout)
+
     def __init__(self, window):
         super().__init__()
         self.window = window
@@ -152,6 +155,7 @@ class GitPanel(QWidget):
     def refresh(self):
         self.files.clear()
         self.diff_view.clear()
+        self.refreshed.emit()
         if self.repo is None:
             self.branch_label.setText(tr("No Git folder") if available() else tr("Git is not installed"))
             return

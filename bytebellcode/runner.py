@@ -160,8 +160,21 @@ def _ask_python(argv):
     return None
 
 
+def set_python(path):
+    """Use this interpreter for running, debugging, tests and pip (a venv or another Python). None = automatic."""
+    _cache.pop("python", None)
+    _cache["python_choice"] = path or None
+
+
+def chosen_python():
+    return _cache.get("python_choice")
+
+
 def find_python():
     """Path of a working Python 3, or None."""
+    choice = _cache.get("python_choice")
+    if choice and os.path.exists(choice):
+        return choice
     if "python" in _cache:
         return _cache["python"]
     candidates = []
@@ -216,7 +229,10 @@ def find_pwsh():
 
 def forget_tools():
     """Forget the cached lookups (after installing something, and in tests)."""
+    choice = _cache.get("python_choice")
     _cache.clear()
+    if choice:
+        _cache["python_choice"] = choice
 
 
 def resolve(tool):

@@ -150,7 +150,7 @@ def test_changed_line_marks(qapp, tmp_path):
     assert e.changed_lines == set()
     e.setPlainText("one\nTWO\nthree\nfour\n")
     e.recompute_changes()
-    assert e.changed_lines == {2, 4}
+    assert e.changed_lines == {2} and e.added_lines == {4}
     e.save()
     assert e.changed_lines == set()
 

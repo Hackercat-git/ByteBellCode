@@ -3,9 +3,9 @@
 A simple, friendly code editor made with Qt (PyQt6). Built for people who are learning to program, and fast enough
 for everyday work. Everything runs on your own computer: no account, no server, no telemetry.
 
-Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux and Windows.
+Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux, Windows and macOS.
 
-## What it does (v0.4)
+## What it does (v0.6)
 **Learning**
 - **Run button (F5)** for 19 file types: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch and PowerShell (a button installs a missing compiler on Windows); type answers to `input()` in the box under the output
 - **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked red and the wrong name
@@ -19,6 +19,9 @@ Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackerca
 - Changed lines are marked in the gutter; files changed by other programs are reloaded; file tree with new/rename/move to trash
 - Syntax colours for 17 languages (Python, JavaScript, Java, C/C++, Go, Rust, PHP, Ruby, Lua, Perl, R, Julia, SQL, PowerShell, Batch, Bash, JSON); dark and light theme
 - Like the big IDEs: command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab), format file (Ctrl+Alt+L), duplicate/move/delete line, replace in all files, code folding, bracket matching, word wrap, run arguments, run tests (F7), install Python packages, open recent, format on save
+- **Language server** (0.6): when pyright, pylsp, typescript-language-server, gopls, rust-analyzer or clangd is installed you get errors and warnings while you type (wavy underline, hover for the message), completion (Ctrl+Space), go to definition (F12) and info (Ctrl+I). Switch off in the View menu; without a server nothing changes
+- **Several cursors**: Alt+click, Ctrl+Shift+D (next match), Ctrl+Alt+Up/Down; **split view** (Ctrl+\); **Choose Python** in the Run menu (a `.venv` in the project is used by itself)
+- The gutter shows what changed since the last commit: orange = changed, green = new, red = lines removed
 - **Debugger for Python** (F6): click the gutter or press F9 for a breakpoint, step over (F10), into (F11), out (Shift+F11), continue (F8), variables panel
 
 **Developer and security tools**
@@ -36,12 +39,20 @@ Examples are in the Help menu (`hello.py`, `fix_me.py` with a mistake on purpose
 ## Windows
 Build the Windows version (exe, portable zip, and an installer when Inno Setup is installed):
 ```powershell
-packaging\windowsuild.ps1
+packaging\windows\build.ps1
 ```
 Result in `dist\`: `ByteBellCode\ByteBellCode.exe`, `ByteBellCode-<version>-windows-portable.zip`, `ByteBellCode-Setup-<version>.exe`.
 The GitHub workflow `windows.yml` does the same and smoke-tests the exe. To run files you need the language tools
 (Python, Node.js, a JDK, MinGW...); when one is missing, ByteBell Code shows the `winget install ...` command.
 The exe is not code-signed yet, so Windows SmartScreen may warn ("More info", "Run anyway").
+
+## macOS
+On a Mac (Python 3.10 or newer, `brew install python`):
+```bash
+packaging/macos/build.sh          # makes dist/"ByteBell Code.app" and dist/ByteBellCode-<version>-macos-<arch>.dmg
+```
+The GitHub workflow `macos.yml` builds it for Apple Silicon and Intel. The app has an ad-hoc signature, not an Apple developer one:
+the first time, right-click the app and choose Open. To run files you need the tools (Xcode command line tools, `brew install node` ...).
 
 Flags for scripts and tests: `--version`, `--run` (run the opened file at start), `--screenshot out.png` (save a picture and quit).
 
