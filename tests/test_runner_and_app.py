@@ -349,3 +349,63 @@ def _fragments(block):
     while not it.atEnd():
         yield it.fragment()
         it += 1
+
+
+# ---- missing tool: install button ----------------------------------------------------------------------------
+
+def test_missing_tool_offers_install_button_on_windows(qapp, tmp_path, monkeypatch):
+    f = tmp_path / "hello.c"
+    f.write_text("int main(void) { return 0; }\n")
+    w = MainWindow()
+    w.open_path(f)
+    monkeypatch.setattr(runner, "missing_tool", lambda path: "gcc")
+    monkeypatch.setattr(runner, "can_auto_install", lambda tool: True)
+    monkeypatch.setattr(runner, "install_command", lambda tool: "winget install --id Fake.Gcc -e")
+    sent = []
+    monkeypatch.setattr(w.terminal, "run_command", lambda cmd: sent.append(cmd))
+    w.run_current()
+    assert not w.install_button.isHidden() and "gcc" in w.install_button.text() and "not installed" in w.card.text()
+    w.install_button.click()
+    assert sent == ["winget install --id Fake.Gcc -e"] and not w.terminal_dock.isHidden()
+    w.current().document().setModified(False)
+    w.close()
+
+
+def test_missing_tool_without_winget_copies_the_command(qapp, tmp_path, monkeypatch):
+    f = tmp_path / "hello.c"
+    f.write_text("int main(void) { return 0; }\n")
+    w = MainWindow()
+    w.open_path(f)
+    monkeypatch.setattr(runner, "missing_tool", lambda path: "gcc")
+    monkeypatch.setattr(runner, "can_auto_install", lambda tool: False)
+    monkeypatch.setattr(runner, "install_command", lambda tool: "sudo pacman -S gcc")
+    w.run_current()
+    assert w.install_button.text() == "Copy command"
+    w.install_button.click()
+    assert qapp.clipboard().text() == "sudo pacman -S gcc"
+    w.current().document().setModified(False)
+    w.close()
+
+
+def test_install_commands():
+    assert runner.install_command("zzz") == "your package manager"
+    if runner.os.name == "nt":
+        assert runner.install_command("gcc").startswith("winget install --id BrechtSanders.WinLibs.POSIX.UCRT")
+        assert runner.refresh_path() in (True, False)
+    else:
+        assert runner.can_auto_install("gcc") is False and runner.refresh_path() is False
+
+
+def test_all_languages_have_hints_and_steps(tmp_path):
+    expected = {".py", ".js", ".sh", ".java", ".c", ".cpp", ".go", ".rs", ".php", ".rb", ".pl", ".lua", ".r", ".jl",
+                ".ts", ".cs", ".dart", ".bat", ".ps1"}
+    assert expected <= set(runner.LANGS)
+    for ext in expected:
+        f = tmp_path / f"x{ext}"
+        f.write_text("")
+        assert runner.language_name(f)
+        steps = runner.build_steps(f, tmp_path)
+        assert steps and all(s and not s[0].startswith("{") for s in steps)
+        tool = runner.missing_tool(f)
+        if tool:
+            assert runner.install_hint(tool) != "your package manager", tool

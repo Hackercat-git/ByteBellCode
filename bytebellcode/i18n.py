@@ -33,6 +33,11 @@ NL = {
     "Problem report": "Probleem",
     "Start typing here, or open an example: Help > Examples. Save as .py to run it with F5.":
         "Begin hier met typen, of open een voorbeeld: Help > Voorbeelden. Sla op als .py om het met F5 uit te voeren.",
+    "{tool} is not installed.": "{tool} is niet geinstalleerd.",
+    "Press the button to install it, then press Run again.": "Druk op de knop om het te installeren en druk daarna opnieuw op Run.",
+    "Install it with: {hint}": "Installeer het met: {hint}", "Install {tool}": "{tool} installeren", "Copy command": "Commando kopieren",
+    "Installing {tool}... press Run again when it has finished.": "{tool} wordt geinstalleerd... druk opnieuw op Run als het klaar is.",
+    "Command copied. Paste it in a terminal.": "Commando gekopieerd. Plak het in een terminal.",
     "Git": "Git", "Search": "Zoeken in bestanden", "Terminal": "Terminal", "Light theme": "Licht thema",
     "Exercises...": "Oefeningen...", "Search in files...": "Zoeken in bestanden...",
     "Security tools...": "Beveiligingstools...", "Hex view...": "Hex-weergave...", "Complete word": "Woord aanvullen",

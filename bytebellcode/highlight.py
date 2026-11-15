@@ -12,6 +12,18 @@ _JAVA_KW = ["abstract", "assert", "boolean", "break", "byte", "case", "catch", "
 _C_KW = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "class", "namespace", "new", "delete", "template", "using", "public", "private", "protected", "bool", "true", "false", "nullptr", "include", "define", "printf", "scanf"]
 _SH_KW = ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "select", "return", "exit", "export", "local", "echo", "read", "cd", "set", "unset", "source", "true", "false"]
 
+_GO_KW = ["break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for", "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select", "struct", "switch", "type", "var", "true", "false", "nil", "fmt"]
+_RS_KW = ["as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "println"]
+_PHP_KW = ["abstract", "and", "array", "as", "break", "case", "catch", "class", "const", "continue", "default", "do", "echo", "else", "elseif", "extends", "false", "final", "finally", "for", "foreach", "function", "if", "implements", "interface", "namespace", "new", "null", "or", "print", "private", "protected", "public", "return", "static", "switch", "this", "throw", "true", "try", "use", "var", "while"]
+_RB_KW = ["alias", "and", "begin", "break", "case", "class", "def", "do", "else", "elsif", "end", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not", "or", "puts", "redo", "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless", "until", "when", "while", "yield", "require"]
+_LUA_KW = ["and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", "print"]
+_PL_KW = ["my", "our", "local", "sub", "if", "elsif", "else", "unless", "while", "until", "for", "foreach", "return", "use", "package", "print", "last", "next", "die", "undef", "and", "or", "not"]
+_R_KW = ["if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE", "NULL", "NA", "in", "library", "print", "cat"]
+_JL_KW = ["begin", "break", "const", "continue", "do", "else", "elseif", "end", "export", "false", "for", "function", "if", "import", "let", "local", "macro", "module", "return", "struct", "true", "try", "catch", "using", "while", "println"]
+_SQL_KW = [w for k in ("select", "from", "where", "insert", "into", "values", "update", "set", "delete", "create", "table", "drop", "alter", "join", "left", "right", "inner", "outer", "on", "group", "by", "order", "having", "limit", "and", "or", "not", "null", "as", "distinct", "primary", "key", "index", "union", "like", "in", "is") for w in (k, k.upper())]
+_PS_KW = ["begin", "break", "catch", "class", "continue", "do", "else", "elseif", "end", "exit", "false", "finally", "for", "foreach", "function", "if", "in", "param", "process", "return", "switch", "throw", "true", "try", "until", "while", "Write-Host", "Write-Output"]
+_BAT_KW = ["echo", "set", "if", "else", "for", "in", "do", "goto", "call", "exit", "pause", "rem", "cd", "dir", "copy", "del", "type", "not", "exist", "off", "on"]
+
 _STR = [r'"(?:\\.|[^"\\])*"', r"'(?:\\.|[^'\\])*'"]
 _NUM = r"\b(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?)\b"
 
@@ -33,6 +45,28 @@ LANGUAGES = {
           "blocks": [("/*", "*/")], "extra": [(r"^\s*#\s*\w+", "decorator", 0)]},
     "bash": {"ext": [".sh", ".bash"], "keywords": _SH_KW, "line": r"#[^\n]*", "strings": _STR, "blocks": [],
              "extra": [(r"\$\{?\w+\}?", "function", 0)]},
+    "go": {"ext": [".go"], "keywords": _GO_KW, "line": r"//[^\n]*", "strings": _STR + [r"`[^`]*`"], "blocks": [("/*", "*/")],
+           "extra": [(r"\bfunc\s+(\w+)", "function", 1)]},
+    "rust": {"ext": [".rs"], "keywords": _RS_KW, "line": r"//[^\n]*", "strings": _STR[:1], "blocks": [("/*", "*/")],
+             "extra": [(r"\bfn\s+(\w+)", "function", 1), (r"#!?\[[^\]]*\]", "decorator", 0)]},
+    "php": {"ext": [".php"], "keywords": _PHP_KW, "line": r"(?://|#)[^\n]*", "strings": _STR, "blocks": [("/*", "*/")],
+            "extra": [(r"\$\w+", "function", 0), (r"\bfunction\s+(\w+)", "function", 1)]},
+    "ruby": {"ext": [".rb"], "keywords": _RB_KW, "line": r"#[^\n]*", "strings": _STR, "blocks": [("=begin", "=end")],
+             "extra": [(r"\bdef\s+(\w+)", "function", 1), (r":\w+", "decorator", 0)]},
+    "lua": {"ext": [".lua"], "keywords": _LUA_KW, "line": r"--[^\n]*", "strings": _STR, "blocks": [("--[[", "]]")],
+            "extra": [(r"\bfunction\s+([\w.:]+)", "function", 1)]},
+    "perl": {"ext": [".pl", ".pm"], "keywords": _PL_KW, "line": r"#[^\n]*", "strings": _STR, "blocks": [],
+             "extra": [(r"[$@%]\w+", "function", 0), (r"\bsub\s+(\w+)", "function", 1)]},
+    "r": {"ext": [".r"], "keywords": _R_KW, "line": r"#[^\n]*", "strings": _STR, "blocks": [],
+          "extra": [(r"(\w+)\s*<-\s*function", "function", 1)]},
+    "julia": {"ext": [".jl"], "keywords": _JL_KW, "line": r"#[^\n]*", "strings": _STR[:1], "blocks": [("#=", "=#")],
+              "extra": [(r"\bfunction\s+(\w+)", "function", 1)]},
+    "sql": {"ext": [".sql"], "keywords": _SQL_KW, "line": r"--[^\n]*", "strings": _STR[1:], "blocks": [("/*", "*/")],
+            "extra": []},
+    "powershell": {"ext": [".ps1"], "keywords": _PS_KW, "line": r"#[^\n]*", "strings": _STR, "blocks": [("<#", "#>")],
+                   "extra": [(r"\$\w+", "function", 0)]},
+    "batch": {"ext": [".bat", ".cmd"], "keywords": _BAT_KW + [w.upper() for w in _BAT_KW], "line": r"(?i)(?:rem\b|::)[^\n]*",
+              "strings": _STR[:1], "blocks": [], "extra": [(r"%\w+%", "function", 0)]},
     "json": {"ext": [".json"], "keywords": ["true", "false", "null"], "line": None, "strings": _STR[:1], "blocks": [],
              "extra": []},
 }

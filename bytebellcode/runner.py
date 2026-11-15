@@ -19,19 +19,120 @@ LANGS = {
     ".c": ("C", [["gcc", "{file}", "-o", "{out}"], ["{out}"]]),
     ".cpp": ("C++", [["g++", "{file}", "-o", "{out}"], ["{out}"]]),
     ".go": ("Go", [["go", "run", "{file}"]]),
+    ".rs": ("Rust", [["rustc", "{file}", "-o", "{out}"], ["{out}"]]),
+    ".php": ("PHP", [["php", "{file}"]]),
+    ".rb": ("Ruby", [["ruby", "{file}"]]),
+    ".pl": ("Perl", [["perl", "{file}"]]),
+    ".lua": ("Lua", [["lua", "{file}"]]),
+    ".r": ("R", [["Rscript", "{file}"]]),
+    ".jl": ("Julia", [["julia", "{file}"]]),
+    ".ts": ("TypeScript", [["npx", "--yes", "tsx", "{file}"]]),
+    ".cs": ("C#", [["dotnet", "run", "{file}"]]),
+    ".dart": ("Dart", [["dart", "run", "{file}"]]),
+    ".bat": ("Batch", [["cmd", "/c", "{file}"]]),
+    ".cmd": ("Batch", [["cmd", "/c", "{file}"]]),
+    ".ps1": ("PowerShell", [["{pwsh}", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{file}"]]),
 }
 
 _HINTS_ARCH = {"python": "sudo pacman -S python", "node": "sudo pacman -S nodejs", "java": "sudo pacman -S jdk-openjdk",
                "gcc": "sudo pacman -S gcc", "g++": "sudo pacman -S gcc", "go": "sudo pacman -S go",
-               "bash": "sudo pacman -S bash"}
+               "bash": "sudo pacman -S bash",
+    "rustc": "sudo pacman -S rust",
+    "php": "sudo pacman -S php",
+    "ruby": "sudo pacman -S ruby",
+    "perl": "sudo pacman -S perl",
+    "lua": "sudo pacman -S lua",
+    "Rscript": "sudo pacman -S r",
+    "julia": "sudo pacman -S julia",
+    "npx": "sudo pacman -S nodejs npm",
+    "dotnet": "sudo pacman -S dotnet-sdk",
+    "dart": "yay -S dart",
+    "pwsh": "yay -S powershell-bin",
+    "cmd": "Batch files only run on Windows"}
 _HINTS_WINDOWS = {"python": "winget install Python.Python.3.12", "node": "winget install OpenJS.NodeJS.LTS",
                   "java": "winget install EclipseAdoptium.Temurin.21.JDK",
                   "gcc": "winget install BrechtSanders.WinLibs.POSIX.UCRT",
                   "g++": "winget install BrechtSanders.WinLibs.POSIX.UCRT", "go": "winget install GoLang.Go",
-                  "bash": "winget install Git.Git   (it includes Git Bash)"}
+                  "bash": "winget install Git.Git   (it includes Git Bash)",
+    "rustc": "winget install Rustlang.Rustup",
+    "php": "winget install PHP.PHP.8.3",
+    "ruby": "winget install RubyInstallerTeam.Ruby.3.3",
+    "perl": "winget install StrawberryPerl.StrawberryPerl",
+    "lua": "winget install DEVCOM.Lua",
+    "Rscript": "winget install RProject.R",
+    "julia": "winget install Julialang.Julia",
+    "npx": "winget install OpenJS.NodeJS.LTS",
+    "dotnet": "winget install Microsoft.DotNet.SDK.9",
+    "dart": "winget install Google.DartSDK",
+    "pwsh": "winget install Microsoft.PowerShell"}
 _HINTS_MAC = {"python": "brew install python", "node": "brew install node", "java": "brew install openjdk",
               "gcc": "xcode-select --install", "g++": "xcode-select --install", "go": "brew install go",
-              "bash": "brew install bash"}
+              "bash": "brew install bash",
+    "rustc": "brew install rust",
+    "php": "brew install php",
+    "ruby": "brew install ruby",
+    "perl": "brew install perl",
+    "lua": "brew install lua",
+    "Rscript": "brew install r",
+    "julia": "brew install julia",
+    "npx": "brew install node",
+    "dotnet": "brew install dotnet",
+    "dart": "brew install dart",
+    "pwsh": "brew install powershell",
+    "cmd": "Batch files only run on Windows"}
+
+
+WINGET_IDS = {"python": "Python.Python.3.12", "node": "OpenJS.NodeJS.LTS", "java": "EclipseAdoptium.Temurin.21.JDK",
+              "gcc": "BrechtSanders.WinLibs.POSIX.UCRT", "g++": "BrechtSanders.WinLibs.POSIX.UCRT", "go": "GoLang.Go",
+              "bash": "Git.Git",
+    "rustc": "Rustlang.Rustup",
+    "php": "PHP.PHP.8.3",
+    "ruby": "RubyInstallerTeam.Ruby.3.3",
+    "perl": "StrawberryPerl.StrawberryPerl",
+    "lua": "DEVCOM.Lua",
+    "Rscript": "RProject.R",
+    "julia": "Julialang.Julia",
+    "npx": "OpenJS.NodeJS.LTS",
+    "dotnet": "Microsoft.DotNet.SDK.9",
+    "dart": "Google.DartSDK",
+    "pwsh": "Microsoft.PowerShell"}
+
+
+def can_auto_install(tool):
+    """True when the tool can be installed with one click: Windows with winget (Linux and Mac need a password in a terminal)."""
+    return os.name == "nt" and tool in WINGET_IDS and shutil.which("winget") is not None
+
+
+def install_command(tool):
+    """The command that installs a tool: a full winget line on Windows, otherwise the same text as install_hint()."""
+    if os.name == "nt" and tool in WINGET_IDS:
+        return f"winget install --id {WINGET_IDS[tool]} -e --accept-source-agreements --accept-package-agreements"
+    return install_hint(tool)
+
+
+def refresh_path():
+    """Windows: a program installed after ByteBell Code started is not on our PATH yet. Read the current PATH from the registry."""
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+        parts = []
+        for root, sub in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+                          (winreg.HKEY_CURRENT_USER, "Environment")):
+            try:
+                with winreg.OpenKey(root, sub) as key:
+                    parts.append(os.path.expandvars(winreg.QueryValueEx(key, "Path")[0]))
+            except OSError:
+                continue
+        fresh = ";".join(p for p in parts if p)
+        if fresh:
+            known = set(os.environ.get("PATH", "").lower().split(";"))
+            extra = [p for p in fresh.split(";") if p and p.lower() not in known]
+            os.environ["PATH"] = os.environ.get("PATH", "") + (";" + ";".join(extra) if extra else "")
+            return bool(extra)
+    except ImportError:
+        pass
+    return False
 
 
 def install_hint(tool):
@@ -103,6 +204,15 @@ def find_bash():
     return result
 
 
+def find_pwsh():
+    """PowerShell 7 (pwsh) if installed; on Windows the built-in Windows PowerShell is good enough."""
+    if "pwsh" in _cache:
+        return _cache["pwsh"]
+    result = shutil.which("pwsh") or (shutil.which("powershell") if os.name == "nt" else None)
+    _cache["pwsh"] = result
+    return result
+
+
 def forget_tools():
     """Forget the cached lookups (after installing something, and in tests)."""
     _cache.clear()
@@ -114,6 +224,8 @@ def resolve(tool):
         return find_python()
     if tool == "{bash}":
         return find_bash()
+    if tool == "{pwsh}":
+        return find_pwsh()
     if tool.startswith("{"):
         return tool
     if os.path.isabs(tool):
@@ -159,6 +271,8 @@ def build_steps(path, out_dir):
                 a = find_python() or sys.executable
             elif a == "{bash}":
                 a = find_bash() or "bash"
+            elif a == "{pwsh}":
+                a = find_pwsh() or "pwsh"
             else:
                 a = a.replace("{file}", file_arg).replace("{out}", exe).replace("{dir}", str(p.parent))
             argv.append(a)

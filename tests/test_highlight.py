@@ -65,3 +65,10 @@ def test_plain_text_has_no_colours(qapp):
     hl.rehighlight()   # Qt applies highlighting lazily; force it
     assert spans(doc, 0) == []
     del hl
+
+
+def test_more_languages_have_highlighting():
+    for name, lang in (("a.go", "go"), ("a.rs", "rust"), ("a.php", "php"), ("a.rb", "ruby"), ("a.lua", "lua"),
+                       ("a.pl", "perl"), ("a.R", "r"), ("a.jl", "julia"), ("a.sql", "sql"), ("a.ps1", "powershell"),
+                       ("a.bat", "batch")):
+        assert language_for(name) == lang

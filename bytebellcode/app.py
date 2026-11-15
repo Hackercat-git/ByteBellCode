@@ -136,11 +136,16 @@ class MainWindow(QMainWindow):
         self.ask_button = QPushButton(tr("Ask AI"))
         self.ask_button.clicked.connect(self.ask_ai)
         self.ask_button.hide()
+        self.install_button = QPushButton()
+        self.install_button.clicked.connect(self.install_tool)
+        self.install_button.hide()
+        self._missing = None
         self.stdin = QLineEdit()
         self.stdin.setPlaceholderText(tr("Type here to answer the program, then press Enter"))
         self.stdin.returnPressed.connect(self.send_input)
         lay.addWidget(self.card)
         lay.addWidget(self.ask_button)
+        lay.addWidget(self.install_button)
         lay.addWidget(self.output, 1)
         lay.addWidget(self.stdin)
         dock = QDockWidget(tr("Output"))
@@ -641,15 +646,43 @@ class MainWindow(QMainWindow):
             self.append_output(tr("Cannot run this kind of file: {name}").format(name=Path(path).name) + "\n", True)
             return
         tool = runner.missing_tool(path)
+        if tool:                                   # maybe it was installed after we started: look at the fresh PATH
+            runner.refresh_path()
+            runner.forget_tools()
+            tool = runner.missing_tool(path)
         if tool:
-            hint = runner.install_hint(tool)
-            self.append_output(tr("{tool} is not installed. Install it with: {hint}").format(tool=tool, hint=hint) + "\n", True)
+            self.offer_install(tool)
             return
+        self.install_button.hide()
         self.run_editor = editor
         self.act_run.setEnabled(False)
         self.act_stop.setEnabled(True)
         self.stdin.setFocus()
         self.runner.start(path)
+
+    def offer_install(self, tool):
+        """A needed program is missing: explain, and offer a button that installs it (Windows) or copies the command."""
+        command = runner.install_command(tool)
+        auto = runner.can_auto_install(tool)
+        self.set_card("⚠ " + tr("{tool} is not installed.").format(tool=tool) + "\n"
+                      + (tr("Press the button to install it, then press Run again.") if auto
+                         else tr("Install it with: {hint}").format(hint=command)), "warn")
+        self.install_button.setText(tr("Install {tool}").format(tool=tool) if auto else tr("Copy command"))
+        self._missing = (tool, command, auto)
+        self.install_button.show()
+
+    def install_tool(self):
+        if not self._missing:
+            return
+        tool, command, auto = self._missing
+        if auto:
+            self.show_terminal()
+            self.terminal.write(f"> {command}\n")
+            self.terminal.run_command(command)
+            self.statusBar().showMessage(tr("Installing {tool}... press Run again when it has finished.").format(tool=tool), 15000)
+        else:
+            QApplication.clipboard().setText(command)
+            self.statusBar().showMessage(tr("Command copied. Paste it in a terminal."), 8000)
 
     def send_input(self):
         text = self.stdin.text()
