@@ -26,6 +26,31 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_modal_boxes(monkeypatch):
+    """A message box that nobody can click would hang the whole run (CI has no user): fail the test instead.
+    Tests that expect a box patch these themselves."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    def refuse(name):
+        def boom(*args, **kwargs):
+            raise AssertionError(f"QMessageBox.{name} opened during a test: {args[2:4] if len(args) > 3 else args}")
+        return staticmethod(boom)
+
+    for name in ("warning", "question", "information", "critical"):
+        monkeypatch.setattr(QMessageBox, name, refuse(name))
+    yield
+
+
+@pytest.fixture(autouse=True)
+def no_real_language_servers(monkeypatch):
+    """Tests must not depend on (or leave behind) a language server that happens to be installed, such as ruff on CI.
+    Tests that need one set Manager.argv_override to the fake server."""
+    from bytebellcode import lsp
+    monkeypatch.setattr(lsp, "find_server", lambda language, extra_paths=None: None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def english():
     i18n.set_dutch(False)
     yield

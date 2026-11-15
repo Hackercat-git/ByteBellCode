@@ -120,7 +120,7 @@ class MainWindow(FeaturesMixin, QMainWindow):
     # ------------------------------------------------------------------ construction
     def _build_tree(self):
         self.model = QFileSystemModel()
-        self.model.setFilter(QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot)
+        self.model.setFilter(QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.Hidden | QDir.Filter.NoDotAndDotDot)   # Hidden: .env, .gitignore (TreeFilter hides hidden folders)
         self.tree = QTreeView()
         self.proxy = TreeFilter(self)
         self.proxy.setSourceModel(self.model)

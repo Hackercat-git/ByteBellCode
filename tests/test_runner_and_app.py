@@ -215,8 +215,9 @@ def test_version_and_screenshot_flags(tmp_path):
 # ---- files, tree actions, watcher, theme, crash log --------------------------------------------------------
 
 def test_create_rename_trash(qapp, tmp_path, monkeypatch):
-    from PyQt6.QtWidgets import QInputDialog
+    from PyQt6.QtWidgets import QInputDialog, QMessageBox
     w = MainWindow()
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: None))   # no trash on bare CI boxes: no modal box
     monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("notes.py", True)))
     made = w.create_in(tmp_path, False)
     assert made == tmp_path / "notes.py" and made.exists() and w.current().path == str(made.resolve())
@@ -311,7 +312,14 @@ def test_tree_hides_noise_but_keeps_dotfiles(qapp, tmp_path):
     (tmp_path / "main.py").write_text("x\n")
     w = MainWindow()
     w.set_folder(str(tmp_path))
-    assert wait_for(qapp, lambda: w.model.rowCount(w.model.index(str(tmp_path))) >= 5)
+    index = w.model.index(str(tmp_path))
+
+    def loaded():
+        if w.model.canFetchMore(index):         # on Linux the model only reads a folder when a view asks for it
+            w.model.fetchMore(index)
+        return w.model.rowCount(index) >= 5
+
+    assert wait_for(qapp, loaded)
     root = w.proxy.mapFromSource(w.model.index(str(tmp_path)))
     names = {w.proxy.index(r, 0, root).data() for r in range(w.proxy.rowCount(root))}
     assert names == {".gitignore", "main.py", "src"}

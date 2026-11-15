@@ -4,9 +4,11 @@ When a language server is on this computer (pyright, pylsp, typescript-language-
 the editor shows its errors and warnings while you type, completes names (Ctrl+Space), jumps to definitions (F12) and
 shows what a name is (Ctrl+I). Without a server nothing changes: the editor falls back to its own word completion.
 Everything stays on this computer."""
+import atexit
 import json
 import re
 import shutil
+import weakref
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -352,6 +354,8 @@ class Manager(QObject):
         self.clients = {}                         # (language, root) -> Client
         self.editors = {}                         # path -> editor
         self.argv_override = {}                   # language -> argv (tests)
+        ref = weakref.ref(self)                   # no server process may outlive the program, even without a clean close
+        atexit.register(lambda: ref() is not None and ref().stop_all())
 
     def server_for(self, language):
         return self.argv_override.get(language) or find_server(language)
