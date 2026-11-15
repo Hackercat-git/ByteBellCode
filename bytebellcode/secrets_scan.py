@@ -45,3 +45,38 @@ def scan_text(text, max_hits=5):
         if len(hits) >= max_hits:
             break
     return hits
+
+
+def scan_history(folder, max_commits=400, max_hits=50):
+    """Look through the added lines of the last commits of a Git repository.
+    Returns [(commit (short), file, what it looks like)]: only lines that were added, each place once. Reads only, sends nothing."""
+    import subprocess
+    import sys
+    flags = 0x08000000 if sys.platform == "win32" else 0
+    try:
+        out = subprocess.run(["git", "-C", str(folder), "log", "-p", "--all", "-n", str(max_commits), "--no-color",
+                              "--format=commit %h", "--no-ext-diff", "-U0"],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=flags)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if out.returncode != 0:
+        return []
+    hits, seen = [], set()
+    commit = path = ""
+    for line in out.stdout.splitlines():
+        if line.startswith("commit "):
+            commit = line[7:].strip()
+        elif line.startswith("+++ b/"):
+            path = line[6:]
+        elif line.startswith("+") and not line.startswith("+++"):
+            for label, rx in PATTERNS:
+                m = rx.search(line)
+                if m and not (label == "password in code" and PLACEHOLDER.search(m.group(0))):
+                    key = (path, label, m.group(0))
+                    if key not in seen:
+                        seen.add(key)
+                        hits.append((commit, path, label))
+                    break
+        if len(hits) >= max_hits:
+            break
+    return hits

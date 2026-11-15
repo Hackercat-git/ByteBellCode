@@ -60,6 +60,16 @@ while True:
                                                       "range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 9}}}]})
     elif method == "textDocument/hover":
         send({"jsonrpc": "2.0", "id": mid, "result": {"contents": {"kind": "markdown", "value": "```python\ndef f()\n```"}}})
+    elif method == "textDocument/rename":
+        uri = params["textDocument"]["uri"]
+        send({"jsonrpc": "2.0", "id": mid, "result": {"changes": {uri: [
+            {"range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 15}}, "newText": params["newName"]}]}}})
+    elif method == "textDocument/codeAction":
+        uri = params["textDocument"]["uri"]
+        send({"jsonrpc": "2.0", "id": mid, "result": [
+            {"title": "Remove BAD", "kind": "quickfix", "edit": {"changes": {uri: [
+                {"range": {"start": {"line": 1, "character": 4}, "end": {"line": 1, "character": 7}}, "newText": "pass"}]}}},
+            {"title": "Server command", "command": {"command": "x", "title": "x"}}]})
     elif method == "shutdown":
         send({"jsonrpc": "2.0", "id": mid, "result": None})
     elif method == "exit":

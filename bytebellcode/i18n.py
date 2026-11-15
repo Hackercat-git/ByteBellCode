@@ -90,6 +90,33 @@ NL = {
     "That is not a valid package name.": "Dat is geen geldige pakketnaam.", "Format on save": "Opmaken bij opslaan",
     "Word wrap": "Regels afbreken", "Fold / unfold": "Inklappen / uitklappen", "Fold all": "Alles inklappen",
     "Unfold all": "Alles uitklappen", "Open recent": "Recent geopend",
+    "New project...": "Nieuw project...", "New project": "Nieuw project", "Project name": "Projectnaam", "Browse...": "Bladeren...",
+    "Location": "Locatie", "Go to symbol in project...": "Ga naar symbool in project...",
+    "Quick fix...": "Snelle oplossing...", "ELF info...": "ELF-info...", "Scan Git history for secrets...": "Git-geschiedenis op geheimen scannen...",
+    "What's new": "Wat is nieuw", "What's new in {v}": "Wat is nieuw in {v}", "Open plugins folder": "Plug-inmap openen",
+    "Add example plugin": "Voorbeeldplug-in toevoegen", "Reload plugins": "Plug-ins opnieuw laden", "Plugins": "Plug-ins",
+    "No plugins loaded": "Geen plug-ins geladen", "Theme": "Thema", "Dark": "Donker", "Light": "Licht", "High contrast": "Hoog contrast",
+    "Warm dark": "Warm donker", "CTF": "CTF", "File tree": "Bestandsboom", "Open files": "Geopende bestanden",
+    "Program output": "Programma-uitvoer", "Program input": "Programma-invoer", "Code editor": "Code-editor",
+    "That folder already exists and is not empty. Pick another name.": "Die map bestaat al en is niet leeg. Kies een andere naam.",
+    "Could not create the project: {err}": "Kon het project niet maken: {err}", "Project created in {folder}": "Project gemaakt in {folder}",
+    "Type a function or class name": "Typ de naam van een functie of klasse",
+    "Renaming needs a language server (View > Language server).": "Hernoemen heeft een taalserver nodig (Beeld > Taalserver).",
+    "New name": "Nieuwe naam", "Quick fixes need a language server (View > Language server).":
+        "Snelle oplossingen hebben een taalserver nodig (Beeld > Taalserver).",
+    "No quick fixes here.": "Hier zijn geen snelle oplossingen.", "This is not an ELF file (a Linux program).":
+        "Dit is geen ELF-bestand (een Linux-programma).",
+    "Possible secrets in the history of {name}:": "Mogelijke geheimen in de geschiedenis van {name}:",
+    "A secret that was committed once is public if the repository was ever shared. Change the password or key, and remove it from the history (git filter-repo) if needed.":
+        "Een geheim dat ooit is gecommit is openbaar als de repository ooit is gedeeld. Verander het wachtwoord of de sleutel en haal het zo nodig uit de geschiedenis (git filter-repo).",
+    "No secrets found in the last commits of {name}.": "Geen geheimen gevonden in de laatste commits van {name}.",
+    "Secrets in history": "Geheimen in geschiedenis", "Challenge name": "Naam van de opdracht", "Notes": "Notities", "Add": "Toevoegen",
+    "Remove": "Verwijderen", "Points": "Punten", "{a} of {b} solved, {p} points": "{a} van {b} opgelost, {p} punten",
+    "New challenge": "Nieuwe opdracht", "Stage this change": "Deze wijziging stagen", "Unstage this change": "Deze wijziging unstagen",
+    "Click a line in the diff on the right, then press this to stage only that change":
+        "Klik op een regel in de diff rechts en druk hier om alleen die wijziging te stagen",
+    "Click a line inside a change in the diff first. New files: use Stage.":
+        "Klik eerst op een regel in een wijziging in de diff. Nieuwe bestanden: gebruik Stagen.",
 }
 
 _nl = None

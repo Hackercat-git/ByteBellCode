@@ -1,5 +1,6 @@
 """Git panel: changed files, diff, stage/unstage, commit. There is deliberately no push button: where code goes is
 decided by you in a terminal (some projects have several remotes with rules about which one to use)."""
+import re
 import shutil
 import subprocess
 import sys
@@ -19,9 +20,13 @@ def available():
     return shutil.which("git") is not None
 
 
-def run_git(repo, *args, timeout=30):
+def run_git(repo, *args, timeout=30, input_text=None):
     """(return code, stdout, stderr). Never raises for a failing git; a missing git gives code 127."""
     try:
+        if input_text is not None:          # bytes in, so Windows does not turn the \n of a patch into \r\n
+            out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=timeout, creationflags=NO_WINDOW,
+                                 input=input_text.encode("utf-8"))
+            return out.returncode, out.stdout.decode("utf-8", "replace"), out.stderr.decode("utf-8", "replace")
         out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
                              errors="replace", timeout=timeout, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError) as e:
@@ -76,6 +81,63 @@ def diff(repo, path, untracked=False):
     return out or err
 
 
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def parse_diff(text):
+    """(header lines, hunks). A hunk is {"head": "@@ ... @@", "new": (start, count), "lines": [...]}."""
+    header, hunks, current = [], [], None
+    for line in text.splitlines():
+        m = HUNK_RE.match(line)
+        if m:
+            current = {"head": line, "new": (int(m.group(3)), int(m.group(4)) if m.group(4) is not None else 1), "lines": []}
+            hunks.append(current)
+        elif current is None:
+            header.append(line)
+        else:
+            current["lines"].append(line)
+    return header, hunks
+
+
+def new_line_at(text, row):
+    """The line number in the new file for line `row` (0-based) of a diff text, or None for the header."""
+    number = None                                    # line number in the new file of the next line of the diff
+    for i, line in enumerate(text.splitlines()):
+        m = HUNK_RE.match(line)
+        if m:
+            number = int(m.group(3))
+        if i == row:
+            return number
+        if number is not None and not m and not line.startswith(("-", "\\")):
+            number += 1
+    return None
+
+
+def hunk_at(hunks, new_line):
+    """The hunk that covers this line of the new file (a removed block counts for the line where it was), or None."""
+    for h in hunks:
+        start, count = h["new"]
+        if start <= new_line < start + max(count, 1):
+            return h
+    return None
+
+
+def change_hunk(repo, path, new_line, staging=True):
+    """Stage (or unstage) the single change around new_line of path. Returns (ok, text)."""
+    args = ("diff", "--no-color", "--", path) if staging else ("diff", "--cached", "--no-color", "--", path)
+    rc, out, err = run_git(repo, *args)
+    if rc != 0 or not out.strip():
+        return False, err.strip() or "no changes to pick from"
+    header, hunks = parse_diff(out)
+    hunk = hunk_at(hunks, new_line)
+    if hunk is None:
+        return False, "this change is not in the working copy" if staging else "this change is not staged"
+    patch = "\n".join(header + [hunk["head"]] + hunk["lines"]) + "\n"
+    cmd = ["apply", "--cached", "--recount"] + ([] if staging else ["--reverse"]) + ["-"]
+    rc, out, err = run_git(repo, *cmd, input_text=patch)
+    return rc == 0, (err or out).strip()
+
+
 def stage(repo, paths):
     return run_git(repo, "add", "--", *paths)[0] == 0
 
@@ -121,6 +183,9 @@ class GitPanel(QWidget):
         self.stage_button = QPushButton(tr("Stage"))
         self.unstage_button = QPushButton(tr("Unstage"))
         self.commit_button = QPushButton(tr("Commit"))
+        self.stage_hunk_button = QPushButton(tr("Stage this change"))
+        self.stage_hunk_button.setToolTip(tr("Click a line in the diff on the right, then press this to stage only that change"))
+        self.unstage_hunk_button = QPushButton(tr("Unstage this change"))
         top = QHBoxLayout()
         top.addWidget(self.branch_label, 1)
         top.addWidget(self.refresh_button)
@@ -131,6 +196,10 @@ class GitPanel(QWidget):
         row.addWidget(self.stage_button)
         row.addWidget(self.unstage_button)
         left.addLayout(row)
+        hunk_row = QHBoxLayout()
+        hunk_row.addWidget(self.stage_hunk_button)
+        hunk_row.addWidget(self.unstage_hunk_button)
+        left.addLayout(hunk_row)
         commit_row = QHBoxLayout()
         commit_row.addWidget(self.message, 1)
         commit_row.addWidget(self.commit_button)
@@ -145,6 +214,8 @@ class GitPanel(QWidget):
         self.unstage_button.clicked.connect(lambda: self.change(unstage))
         self.commit_button.clicked.connect(self.do_commit)
         self.message.returnPressed.connect(self.do_commit)
+        self.stage_hunk_button.clicked.connect(lambda: self.change_one(True))
+        self.unstage_hunk_button.clicked.connect(lambda: self.change_one(False))
 
     def set_repo(self, path):
         repo = find_repo(path) if path and available() else None
@@ -183,6 +254,25 @@ class GitPanel(QWidget):
         if self.repo is not None and paths:
             action(self.repo, paths)
             self.refresh()
+
+    def change_one(self, staging):
+        """Stage or unstage only the change (hunk) under the cursor in the diff view."""
+        item = self.files.currentItem()
+        if item is None or self.repo is None:
+            return False
+        x, y, path = item.data(256)
+        line = new_line_at(self.diff_view.toPlainText(), self.diff_view.textCursor().blockNumber())
+        if (x, y) == ("?", "?") or line is None:
+            self.diff_view.appendPlainText("\n" + tr("Click a line inside a change in the diff first. New files: use Stage."))
+            return False
+        ok, text = change_hunk(self.repo, path, line, staging)
+        row = self.files.currentRow()
+        self.refresh()
+        if not ok:
+            self.diff_view.setPlainText(text)
+        elif self.files.count():
+            self.files.setCurrentRow(min(row, self.files.count() - 1))
+        return ok
 
     def do_commit(self):
         if self.repo is None:

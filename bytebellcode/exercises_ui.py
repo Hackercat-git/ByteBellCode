@@ -79,9 +79,10 @@ class ExercisesDialog(QDialog):
         editor = self.window.open_path(path)
         if editor is not None:
             self.window.save(editor)   # always check what is on screen
-        python = runner.find_python()
+        tool = exercises.TOOL_NAMES[ex.lang]
+        python = runner.find_python() if ex.lang == "python" else exercises.interpreter(ex)
         if python is None:
-            self.show_result(tr("{tool} is not installed. Install it with: {hint}").format(tool="python", hint=runner.install_hint("python")), False)
+            self.show_result(tr("{tool} is not installed. Install it with: {hint}").format(tool=tool, hint=runner.install_hint(tool)), False)
             return
         ok, results = exercises.check(ex, path, python)
         if ok:

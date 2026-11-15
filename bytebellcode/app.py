@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialo
 
 from . import __version__, ai, debugger, explain, formatter, lsp, palette, runner, secrets_scan, testrun, theme, venvs
 from .editor import DEFAULT_FONT, CodeEditor
+from .features import FeaturesMixin
 from .findbar import FindBar
 from .gitpanel import GitPanel
 from .i18n import is_dutch, tr
@@ -60,7 +61,7 @@ def default_folder():
 FORMAT_ON_SAVE = {"python", "json", "go", "rust", "javascript", "c", "java"}
 
 
-class MainWindow(QMainWindow):
+class MainWindow(FeaturesMixin, QMainWindow):
     def __init__(self):
         super().__init__()
         self.settings = make_settings()
@@ -443,6 +444,7 @@ class MainWindow(QMainWindow):
             run_btn.setText("▶ " + tr("Run"))
             run_btn.setToolTip("F5")
         self.act_run.setText("▶ " + tr("Run"))
+        self._build_features()
 
     # ------------------------------------------------------------------ tabs and files
     def current(self):
@@ -460,6 +462,7 @@ class MainWindow(QMainWindow):
 
     def add_editor(self, editor):
         editor.set_font_size(self.font_size)
+        editor.setAccessibleName(tr("Code editor"))
         editor.document().modificationChanged.connect(lambda _m, e=editor: self.refresh_title(e))
         editor.cursorPositionChanged.connect(self.update_status)
         self.apply_wrap(editor)
@@ -600,6 +603,8 @@ class MainWindow(QMainWindow):
             self.terminal.set_cwd(folder)
             self.sync_git()
         self.apply_python_choice(folder)
+        if hasattr(self, "ctf_panel"):
+            self.ctf_panel.set_folder(folder)
 
     def open_path(self, path):
         path = str(Path(path).resolve())
@@ -677,9 +682,19 @@ class MainWindow(QMainWindow):
     def restore_session(self):
         paths = self.settings.value("session", [], type=list)
         index = self.settings.value("session_index", 0, type=int)
-        for p in paths:
+        cursors = self.settings.value("session_cursors", [], type=list)
+        for n, p in enumerate(paths):
             if Path(str(p)).is_file():
-                self.open_path(p)
+                editor = self.open_path(p)
+                try:
+                    pos = int(cursors[n])
+                except (IndexError, TypeError, ValueError):
+                    pos = 0
+                if editor is not None and 0 < pos <= editor.document().characterCount():
+                    cursor = editor.textCursor()
+                    cursor.setPosition(min(pos, max(0, editor.document().characterCount() - 1)))
+                    editor.setTextCursor(cursor)
+                    editor.centerCursor()
         if self.tabs.count() == 0:
             self.new_file()
         elif 0 <= index < self.tabs.count():
@@ -689,6 +704,8 @@ class MainWindow(QMainWindow):
         paths = [self.tabs.widget(i).path for i in range(self.tabs.count()) if self.tabs.widget(i).path]
         current = self.current()
         self.settings.setValue("session", paths)
+        self.settings.setValue("session_cursors", [self.tabs.widget(i).textCursor().position()
+                                                   for i in range(self.tabs.count()) if self.tabs.widget(i).path])
         self.settings.setValue("session_index", paths.index(current.path) if current is not None and current.path in paths else 0)
 
     def closeEvent(self, event):
@@ -1157,12 +1174,7 @@ class MainWindow(QMainWindow):
             self.card.hide()
 
     def toggle_light(self):
-        light = self.act_light.isChecked()
-        self.settings.setValue("light", light)
-        theme.set_mode("light" if light else "dark")
-        QApplication.instance().setStyleSheet(theme.stylesheet())
-        for i in range(self.tabs.count()):
-            self.tabs.widget(i).refresh_theme()
+        self.set_theme("light" if self.act_light.isChecked() else "dark")
 
     def show_exercises(self):
         from .exercises_ui import ExercisesDialog
@@ -1297,7 +1309,8 @@ def main(argv=None):
     app = QApplication(argv[:1])
     app.setApplicationName("ByteBell Code")
     app.setWindowIcon(_icon())
-    theme.set_mode("light" if make_settings().value("light", False, type=bool) else "dark")
+    saved = make_settings()
+    theme.set_mode(saved.value("theme", "light" if saved.value("light", False, type=bool) else "dark", type=str))
     app.setStyleSheet(theme.stylesheet())
     install_crash_log()
     window = MainWindow()
@@ -1308,6 +1321,7 @@ def main(argv=None):
             window.open_path(arg)
             window.set_folder(str(Path(arg).resolve().parent))
     window.show()
+    window.show_whatsnew()
     if run:
         from PyQt6.QtCore import QTimer
         QTimer.singleShot(400, window.run_current)

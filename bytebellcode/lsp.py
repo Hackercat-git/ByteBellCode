@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal
+from PyQt6.QtGui import QTextCursor
 
 # language (as named by highlight.py) -> language id for the server, and the commands that start a server (first found wins)
 LANGUAGE_IDS = {"python": "python", "javascript": "javascript", "go": "go", "rust": "rust", "c": "c", "java": "java",
@@ -123,6 +124,61 @@ def locations(result):
     return out
 
 
+def _utf16_to_index(line, col):
+    """Python string index for a UTF-16 column (LSP counts characters outside the BMP as two)."""
+    units = 0
+    for i, ch in enumerate(line):
+        if units >= col:
+            return i
+        units += 2 if ord(ch) > 0xFFFF else 1
+    return len(line)
+
+
+def edit_changes(edit):
+    """{path: [(start_line, start_col, end_line, end_col, new_text)]} from an LSP WorkspaceEdit."""
+    found = {}
+    if not isinstance(edit, dict):
+        return found
+
+    def add(uri, edits):
+        out = found.setdefault(uri_to_path(uri), [])
+        for e in edits or []:
+            r = e.get("range", {})
+            s, t = r.get("start", {}), r.get("end", {})
+            out.append((s.get("line", 0), s.get("character", 0), t.get("line", 0), t.get("character", 0), e.get("newText", "")))
+
+    for uri, edits in (edit.get("changes") or {}).items():
+        add(uri, edits)
+    for doc in edit.get("documentChanges") or []:
+        if "textDocument" in doc:
+            add(doc["textDocument"].get("uri", ""), doc.get("edits"))
+    return found
+
+
+def apply_text_edits(text, edits):
+    """The text after the edits (all positions refer to the old text; applied from the end so they stay valid)."""
+    lines = text.split("\n")
+
+    def offset(line, col):
+        line = min(line, len(lines) - 1)
+        return sum(len(x) + 1 for x in lines[:line]) + _utf16_to_index(lines[line], col)
+
+    for sl, sc, el, ec, new in sorted(edits, key=lambda e: (e[0], e[1]), reverse=True):
+        a, b = offset(sl, sc), offset(el, ec)
+        text = text[:a] + new + text[b:]
+        lines = text.split("\n")
+    return text
+
+
+def code_actions(result):
+    """[(title, workspace edit)] for the code actions that carry an edit (commands that need the server are skipped)."""
+    out = []
+    for item in result or []:
+        if isinstance(item, dict) and item.get("edit") and item.get("title"):
+            out.append((item["title"], item["edit"]))
+    return out
+
+
 def hover_text(result):
     """Plain text from a hover result."""
     if not result:
@@ -162,8 +218,9 @@ class Client(QObject):
         self.proc.start(self.argv[0], self.argv[1:])
         caps = {"textDocument": {"synchronization": {"didSave": False}, "publishDiagnostics": {},
                                  "completion": {"completionItem": {"snippetSupport": False}},
-                                 "hover": {"contentFormat": ["plaintext"]}, "definition": {}},
-                "workspace": {"configuration": True}}
+                                 "hover": {"contentFormat": ["plaintext"]}, "definition": {}, "rename": {},
+                                 "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix", "refactor"]}}}},
+                "workspace": {"configuration": True, "workspaceEdit": {"documentChanges": False}}}
         self._send_now({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
             "processId": None, "rootUri": path_to_uri(self.root), "capabilities": caps,
             "workspaceFolders": [{"uri": path_to_uri(self.root), "name": Path(self.root).name}]}})
@@ -258,6 +315,18 @@ class Client(QObject):
     def hover(self, path, line, col, callback):
         self.request("textDocument/hover", self._at(path, line, col), lambda r: callback(hover_text(r)))
 
+    def rename(self, path, line, col, new_name, callback):
+        params = self._at(path, line, col)
+        params["newName"] = new_name
+        self.request("textDocument/rename", params, callback)
+
+    def code_action(self, path, line, col, diagnostics, callback):
+        pos = {"line": line, "character": col}
+        self.request("textDocument/codeAction", {
+            "textDocument": {"uri": path_to_uri(path)}, "range": {"start": pos, "end": pos},
+            "context": {"diagnostics": diagnostics, "only": ["quickfix", "refactor"]}},
+            lambda r: callback(code_actions(r)))
+
     def stop(self):
         """Ask the server to quit; kill it when it does not (so no process is left behind)."""
         if self.proc.state() == QProcess.ProcessState.NotRunning:
@@ -275,6 +344,7 @@ class Client(QObject):
 class Manager(QObject):
     """Starts a language server per language when the first file of that language is opened, and feeds it the editors."""
     jump = pyqtSignal(str, int, int)          # path, line, column (0-based): go to a definition
+    message = pyqtSignal(str)                 # something to tell the user (rename done, nothing to rename...)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -371,6 +441,62 @@ class Manager(QObject):
         c = editor.textCursor()
         client.hover(editor.path, c.blockNumber(), c.positionInBlock(), callback)
         return True
+
+    def rename(self, editor, new_name):
+        """Ask the server to rename the name under the cursor; the edits are applied when the answer comes."""
+        client = self.client_for(editor)
+        if client is None:
+            return False
+        self.sync(editor)
+        c = editor.textCursor()
+        client.rename(editor.path, c.blockNumber(), c.positionInBlock(), new_name, lambda r: self.apply_edit(r))
+        return True
+
+    def quick_fixes(self, editor, callback):
+        """callback([(title, workspace edit)]) with the fixes the server offers at the cursor."""
+        client = self.client_for(editor)
+        if client is None:
+            return False
+        self.sync(editor)
+        c = editor.textCursor()
+        line = c.blockNumber()
+        near = [{"range": {"start": {"line": d["line"], "character": d["col"]}, "end": {"line": d["end_line"], "character": d["end_col"]}},
+                 "severity": {"error": 1, "warning": 2, "info": 3, "hint": 4}.get(d["severity"], 1), "message": d["message"]}
+                for d in getattr(editor, "diagnostics", []) if d["line"] <= line <= d["end_line"]]
+        client.code_action(editor.path, line, c.positionInBlock(), near, callback)
+        return True
+
+    def apply_edit(self, edit):
+        """Apply a WorkspaceEdit: open files change in the editor (one undo step each), other files on disk."""
+        changes = edit_changes(edit)
+        if not changes:
+            self.message.emit("nothing changed")
+            return 0
+        done = 0
+        for path, edits in changes.items():
+            editor = next((e for p, e in self.editors.items() if str(Path(p)) == str(Path(path))), None)
+            if editor is not None:
+                text = editor.toPlainText()
+                new = apply_text_edits(text, edits)
+                if new != text:
+                    cursor = editor.textCursor()
+                    cursor.beginEditBlock()
+                    cursor.select(QTextCursor.SelectionType.Document)
+                    cursor.insertText(new)
+                    cursor.endEditBlock()
+                    done += 1
+                continue
+            try:
+                p = Path(path)
+                text = p.read_text(encoding="utf-8")
+                new = apply_text_edits(text.replace("\r\n", "\n"), edits)
+                if new != text.replace("\r\n", "\n"):
+                    p.write_text(new, encoding="utf-8", newline="\n")
+                    done += 1
+            except OSError:
+                continue
+        self.message.emit(f"{done} file(s) changed")
+        return done
 
     def status(self, editor):
         client = self.client_for(editor)

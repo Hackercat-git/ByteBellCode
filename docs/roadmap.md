@@ -11,7 +11,9 @@
 - [x] Bracket and quote auto-close, comment toggle (Ctrl+/), word completion (Ctrl+Space)
 - [x] Changed lines marked in the gutter, files changed by other programs are reloaded
 - [x] File tree: new file/folder, rename, move to trash (nothing is deleted for good)
-- [ ] More exercises for JavaScript and Java, a "next exercise" button
+- [x] Exercises for JavaScript and Bash (0.7)
+- [ ] Exercises for Java, a "next exercise" button
+- [x] Project templates (File > New project, 0.7)
 - [ ] Step-by-step explanation of what a line does (offline)
 - [x] Format file (Ctrl+Alt+L): ruff/black, prettier, gofmt, rustfmt, clang-format when installed; JSON built in; otherwise whitespace tidy
 - [ ] Format on save
@@ -26,17 +28,20 @@
 - [x] Run: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch, PowerShell
 - [x] Language server (LSP, 0.6): errors and warnings while you type, completion, go to definition (F12), info (Ctrl+I); uses pyright, pylsp, typescript-language-server, gopls, rust-analyzer, clangd... when installed (tried with pylsp)
 - [ ] Debugger for other languages (debug adapter protocol)
+- [x] Go to symbol in project (Ctrl+T), rename (F2), quick fixes (Ctrl+.), stage single changes (0.7)
 - [x] Code folding (click the arrow in the gutter, or Ctrl+Shift+[), matching bracket highlight, word wrap (Alt+Z)
 - [x] Run arguments per file, Run tests (F7: pytest, npm, cargo, go, maven, gradle), install a Python package from the Run menu, Open recent, format on save
 - [x] Multi-cursor (Alt+click, Ctrl+Shift+D next match, Ctrl+Alt+Up/Down), split view (Ctrl+\)
 - [x] Python environment picker (Run > Choose Python, project venvs are found by themselves)
 - [x] Gutter shows changes since the last commit (orange changed, green new, red removed)
-- [ ] Python extensions
+- [x] Plugins: Python files with register(api) in the plugins folder (0.7)
+- [x] Themes: high contrast, warm dark (0.7)
 
 ## C. Security / CTF
 - [x] Hex view, base64/hex/rot13/Caesar/XOR/URL/binary/hash helpers (Tools menu)
 - [x] Warning when a saved file or a commit looks like it holds a secret (.env, keys, tokens)
-- [ ] Notes per challenge, snippet library
+- [x] Notes per challenge (CTF panel), ELF info (checksec-like), secrets in Git history (0.7)
+- [ ] Snippet library
 - [ ] PassPy link for secrets
 
 ## Quality

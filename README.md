@@ -5,7 +5,7 @@ for everyday work. Everything runs on your own computer: no account, no server, 
 
 Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux, Windows and macOS.
 
-## What it does (v0.6)
+## What it does (v0.7)
 **Learning**
 - **Run button (F5)** for 19 file types: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch and PowerShell (a button installs a missing compiler on Windows); type answers to `input()` in the box under the output
 - **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked red and the wrong name
@@ -19,6 +19,11 @@ Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackerca
 - Changed lines are marked in the gutter; files changed by other programs are reloaded; file tree with new/rename/move to trash
 - Syntax colours for 17 languages (Python, JavaScript, Java, C/C++, Go, Rust, PHP, Ruby, Lua, Perl, R, Julia, SQL, PowerShell, Batch, Bash, JSON); dark and light theme
 - Like the big IDEs: command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab), format file (Ctrl+Alt+L), duplicate/move/delete line, replace in all files, code folding, bracket matching, word wrap, run arguments, run tests (F7), install Python packages, open recent, format on save
+- **New project** (File menu): a folder with working starter files: Python, a game, a web page, Node, C, Java, Bash, and CTF (pwntools, crypto)
+- **Go to symbol in project** (Ctrl+T), **rename** (F2) and **quick fixes** (Ctrl+.) when a language server runs; **stage single changes** in the Git panel
+- **Exercises** for Python, JavaScript and Bash (Help > Exercises); **themes**: dark, light, high contrast, warm dark (View > Theme)
+- **CTF**: ELF info like checksec (Tools), a notes panel for challenges and flags (View > CTF), scan the Git history for secrets (Tools)
+- **Plugins** (Tools > Plugins): a `.py` file with `register(api)` in the plugins folder adds menu items; no store, nothing is downloaded
 - **Language server** (0.6): when pyright, pylsp, typescript-language-server, gopls, rust-analyzer or clangd is installed you get errors and warnings while you type (wavy underline, hover for the message), completion (Ctrl+Space), go to definition (F12) and info (Ctrl+I). Switch off in the View menu; without a server nothing changes
 - **Several cursors**: Alt+click, Ctrl+Shift+D (next match), Ctrl+Alt+Up/Down; **split view** (Ctrl+\); **Choose Python** in the Run menu (a `.venv` in the project is used by itself)
 - The gutter shows what changed since the last commit: orange = changed, green = new, red = lines removed

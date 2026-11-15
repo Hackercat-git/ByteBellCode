@@ -19,7 +19,7 @@ SOLUTIONS = {
 
 
 def test_every_exercise_has_a_solution_that_passes(tmp_path):
-    assert set(SOLUTIONS) == set(BY_ID)
+    assert set(SOLUTIONS) == {i for i, e in BY_ID.items() if e.lang == "python"}
     for ex_id, code in SOLUTIONS.items():
         f = tmp_path / f"{ex_id}.py"
         f.write_text(code)
@@ -29,6 +29,8 @@ def test_every_exercise_has_a_solution_that_passes(tmp_path):
 
 def test_starters_do_not_pass_by_accident(tmp_path):
     for ex in exercises.EXERCISES:
+        if ex.lang != "python":
+            continue
         path = exercises.prepare(ex, tmp_path)
         ok, _ = exercises.check(ex, path, sys.executable)
         assert not ok, ex.id

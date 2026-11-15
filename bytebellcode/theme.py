@@ -17,16 +17,30 @@ LIGHT = {
                "function": "#1565C0", "decorator": "#7B1FA2"},
 }
 
+CONTRAST = {
+    "BG": "#000000", "PANEL": "#000000", "BORDER": "#FFFFFF", "FG": "#FFFFFF", "DIM": "#D0D0D0", "ERROR": "#FF6B6B",
+    "CURRENT_LINE": "#1A1A1A", "ON_ACCENT": "#000000", "ACCENT": "#FFFF00",
+    "SYNTAX": {"keyword": "#00FFFF", "string": "#7CFC00", "comment": "#B0B0B0", "number": "#FFA500",
+               "function": "#8EC8FF", "decorator": "#FF80FF"},
+}
+WARM = {
+    "BG": "#1C1814", "PANEL": "#26201A", "BORDER": "#3A3026", "FG": "#F1E6D6", "DIM": "#A3917C", "ERROR": "#FF7A59",
+    "CURRENT_LINE": "#2C241C", "ON_ACCENT": "#1C1814", "ACCENT": "#F2A33A",
+    "SYNTAX": {"keyword": "#F2A33A", "string": "#A8CC8C", "comment": "#8A7A66", "number": "#E5C07B",
+               "function": "#7FB4CA", "decorator": "#D699B6"},
+}
+PALETTES = {"dark": DARK, "light": LIGHT, "contrast": CONTRAST, "warm": WARM}
+
 MODE = "dark"
 BG = PANEL = BORDER = FG = DIM = ERROR = CURRENT_LINE = ON_ACCENT = ""
 SYNTAX = {}
 
 
 def set_mode(mode):
-    """Switch between "dark" and "light"."""
+    """Switch the colours: "dark" (default), "light", "contrast" (high contrast) or "warm" (brown dark)."""
     global MODE, BG, PANEL, BORDER, FG, DIM, ERROR, CURRENT_LINE, ON_ACCENT, SYNTAX
-    palette = LIGHT if mode == "light" else DARK
-    MODE = "light" if mode == "light" else "dark"
+    MODE = mode if mode in PALETTES else "dark"
+    palette = PALETTES[MODE]
     BG, PANEL, BORDER, FG, DIM, ERROR = (palette[k] for k in ("BG", "PANEL", "BORDER", "FG", "DIM", "ERROR"))
     CURRENT_LINE, ON_ACCENT, SYNTAX = palette["CURRENT_LINE"], palette["ON_ACCENT"], dict(palette["SYNTAX"])
 
@@ -35,8 +49,8 @@ set_mode("dark")
 
 
 def accent():
-    if MODE == "light":
-        return LIGHT["ACCENT"]
+    if PALETTES[MODE]["ACCENT"]:
+        return PALETTES[MODE]["ACCENT"]
     try:
         for line in BRAND_FILE.read_text().splitlines():
             if line.startswith("ACCENT_A="):
