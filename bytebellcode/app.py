@@ -7,14 +7,15 @@ from pathlib import Path
 from PyQt6.QtCore import QDir, QFile, QFileSystemWatcher, QSettings, QSortFilterProxyModel, Qt
 from PyQt6.QtGui import QAction, QColor, QFileSystemModel, QKeySequence, QTextCharFormat
 from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel, QLineEdit, QMainWindow,
-                             QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QVBoxLayout,
-                             QWidget)
+                             QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolBar, QTreeView, QTreeWidget,
+                             QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import __version__, ai, explain, runner, secrets_scan, theme
+from . import __version__, ai, debugger, explain, formatter, palette, runner, secrets_scan, theme
 from .editor import DEFAULT_FONT, CodeEditor
 from .findbar import FindBar
 from .gitpanel import GitPanel
 from .i18n import is_dutch, tr
+from .outline import OutlinePanel
 from .searchpanel import SearchPanel
 from .terminal import TerminalPanel
 
@@ -61,8 +62,12 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("ByteBell Code")
         self.resize(1180, 760)
         self.runner = runner.Runner(self)
-        self.runner.output.connect(self.append_output)
+        self.runner.output.connect(self.on_output)
         self.runner.finished.connect(self.on_finished)
+        self.debugging = False            # True while a Python program runs under the debugger (pdb)
+        self._dbg_state = None
+        self._dbg_buf = ""
+        self._dbg_editor = None
         self.ai_thread = None
         self.last_explained = None
         self._strip_prefix = ""
@@ -73,6 +78,7 @@ class MainWindow(QMainWindow):
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.update_status)
         self.tabs.currentChanged.connect(self.sync_git)
+        self.tabs.currentChanged.connect(self.sync_outline)
         self.font_size = self.settings.value("font_size", DEFAULT_FONT, type=int)
         self.findbar = FindBar(self.current)
         center = QWidget()
@@ -171,7 +177,26 @@ class MainWindow(QMainWindow):
         self.git_dock = self._tab_dock(tr("Git"), self.git_panel)
         self.search_dock = self._tab_dock(tr("Search"), self.search_panel)
         self.terminal_dock = self._tab_dock(tr("Terminal"), self.terminal)
+        self.variables = QTreeWidget()
+        self.variables.setHeaderLabels([tr("Name"), tr("Value")])
+        self.variables.setRootIsDecorated(False)
+        self.variables_dock = self._tab_dock(tr("Variables"), self.variables)
         self.output_dock.raise_()
+        self.outline = OutlinePanel(self)
+        self.outline_dock = QDockWidget(tr("Outline"))
+        self.outline_dock.setWidget(self.outline)
+        self.outline_dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.outline_dock)
+        self.tabifyDockWidget(self.tree_dock, self.outline_dock)
+        self.tree_dock.raise_()
+
+    def sync_outline(self, *_):
+        if hasattr(self, "outline"):
+            self.outline.watch(self.current())
+
+    def unsaved_paths(self):
+        return [self.tabs.widget(i).path for i in range(self.tabs.count())
+                if self.tabs.widget(i).path and self.tabs.widget(i).document().isModified()]
 
     def set_card(self, text, kind="info", rich=False):
         """Show the message card above the output. kind: info (accent), error (red) or warn (orange)."""
@@ -294,20 +319,41 @@ class MainWindow(QMainWindow):
         self.act_hex = self._action(tr("Hex view..."), self.open_hex)
         self.act_complete = self._action(tr("Complete word"), lambda: self.current() and self.current().complete())
         self.act_comment = self._action(tr("Toggle comment"), lambda: self.current() and self.current().toggle_comment(), "Ctrl+/")
+        self.act_palette = self._action(tr("Command palette..."), self.show_palette, "Ctrl+Shift+P")
+        self.act_quick_open = self._action(tr("Go to file..."), self.quick_open, "Ctrl+P")
+        self.act_format = self._action(tr("Format file"), self.format_current, "Ctrl+Alt+L")
+        self.act_duplicate = self._action(tr("Duplicate line"), lambda: self.current() and self.current().duplicate_line())
+        self.act_delete_line = self._action(tr("Delete line"), lambda: self.current() and self.current().delete_line())
+        self.act_debug = self._action(tr("Debug"), self.debug_current, "F6")
+        self.act_breakpoint = self._action(tr("Toggle breakpoint"), lambda: self.current() and self.current().toggle_breakpoint(), "F9")
+        self.act_step_over = self._action(tr("Step over"), lambda: self.debug_command("n"), "F10")
+        self.act_step_into = self._action(tr("Step into"), lambda: self.debug_command("s"), "F11")
+        self.act_step_out = self._action(tr("Step out"), lambda: self.debug_command("r"), "Shift+F11")
+        self.act_continue = self._action(tr("Continue"), lambda: self.debug_command("c"), "F8")
+        for a in (self.act_step_over, self.act_step_into, self.act_step_out, self.act_continue):
+            a.setEnabled(False)
 
         bar = self.menuBar()
         m = bar.addMenu(tr("File"))
         for a in (self.act_new, self.act_open, self.act_folder, self.act_save, self.act_save_as, self.act_quit):
             m.addAction(a)
         m = bar.addMenu(tr("Edit"))
-        for a in (self.act_find, self.act_replace, self.act_goto, self.act_search, self.act_comment, self.act_complete):
+        for a in (self.act_find, self.act_replace, self.act_goto, self.act_search, self.act_comment, self.act_complete,
+                  self.act_format, self.act_duplicate, self.act_delete_line):
             m.addAction(a)
+        m.addSeparator()
+        m.addAction(self.act_palette)
+        m.addAction(self.act_quick_open)
         m = bar.addMenu(tr("Tools"))
         for a in (self.act_git, self.act_terminal, self.act_tools, self.act_hex):
             m.addAction(a)
         m = bar.addMenu(tr("Run"))
         m.addAction(self.act_run)
         m.addAction(self.act_stop)
+        m.addSeparator()
+        for a in (self.act_debug, self.act_breakpoint, self.act_step_over, self.act_step_into, self.act_step_out,
+                  self.act_continue):
+            m.addAction(a)
         m = bar.addMenu(tr("View"))
         m.addAction(self.act_learn)
         m.addAction(self.act_light)
@@ -317,7 +363,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(self.tree_dock.toggleViewAction())
         m.addAction(self.output_dock.toggleViewAction())
-        for dock in (self.git_dock, self.search_dock, self.terminal_dock):
+        for dock in (self.outline_dock, self.git_dock, self.search_dock, self.terminal_dock, self.variables_dock):
             m.addAction(dock.toggleViewAction())
         m = bar.addMenu(tr("Help"))
         m.addAction(self.act_exercises)
@@ -337,6 +383,7 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
         tb.addAction(self.act_run)
         tb.addAction(self.act_stop)
+        tb.addAction(self.act_debug)
         tb.addSeparator()
         tb.addAction(self.act_learn)
         run_btn = tb.widgetForAction(self.act_run)
@@ -626,6 +673,148 @@ class MainWindow(QMainWindow):
         self.output.setTextCursor(cursor)
         self.output.ensureCursorVisible()
 
+    # ------------------------------------------------------------------ palette, format, debugger
+    def all_actions(self):
+        found, seen = [], set()
+
+        def walk(menu):
+            for act in menu.actions():
+                if act.menu() is not None:
+                    walk(act.menu())
+                elif act.text() and act.text() not in seen and act.isEnabled():
+                    seen.add(act.text())
+                    found.append(act)
+        for top in self.menuBar().actions():
+            if top.menu() is not None:
+                walk(top.menu())
+        return found
+
+    def show_palette(self):
+        act = palette.pick(self, palette.command_entries(self.all_actions()), tr("Type a command..."))
+        if act is not None:
+            act.trigger()
+
+    def quick_open(self):
+        folder = self.settings.value("folder", "")
+        if not folder or not Path(folder).is_dir():
+            return
+        path = palette.pick(self, palette.file_entries(folder), tr("Type a file name..."))
+        if path:
+            self.open_path(path)
+
+    def format_current(self):
+        editor = self.current()
+        if editor is None or editor.isReadOnly():
+            return
+        new, how = formatter.format_text(editor.toPlainText(), editor.language, editor.path)
+        if editor.replace_all_text(new):
+            self.statusBar().showMessage(tr("Formatted with {tool}").format(tool=how), 6000)
+        else:
+            self.statusBar().showMessage(tr("Already formatted ({tool})").format(tool=how), 4000)
+
+    def debug_current(self):
+        editor = self.current()
+        if editor is None or self.runner.is_running():
+            return
+        if editor.language != "python":
+            self.set_card(tr("The debugger works for Python files."), "warn")
+            return
+        if not editor.path:
+            if not self.save_as(editor):
+                return
+        elif editor.document().isModified():
+            if not self.save(editor):
+                return
+        if runner.find_python() is None:
+            self.offer_install("python")
+            return
+        self.card.hide()
+        self.install_button.hide()
+        self.output.clear()
+        self.variables.clear()
+        self._strip_prefix = str(Path(editor.path).resolve().parent) + os.sep
+        self.debugging = True
+        self._dbg_state = "init"
+        self._dbg_buf = ""
+        self._dbg_editor = editor
+        self.run_editor = editor
+        self.act_run.setEnabled(False)
+        self.act_debug.setEnabled(False)
+        self.act_stop.setEnabled(True)
+        self.show_dock(self.variables_dock)
+        self.output_dock.raise_()
+        self.stdin.setFocus()
+        self.runner.start(editor.path, debug=True)
+
+    def debug_command(self, command):
+        if self.debugging and self.runner.is_running():
+            self.runner.send(command)
+
+    def _set_stepping(self, on):
+        for a in (self.act_step_over, self.act_step_into, self.act_step_out, self.act_continue):
+            a.setEnabled(on)
+
+    def on_output(self, text, is_error):
+        """Program output. While debugging, pdb's own chatter is read here: where it stopped and the variables."""
+        if not self.debugging or is_error:
+            self.append_output(text, is_error)
+            return
+        self._dbg_buf += text
+        if debugger.VARS_MARK in self._dbg_buf and "\n" not in self._dbg_buf.split(debugger.VARS_MARK, 1)[1]:
+            return                                  # the variables line is still arriving
+        chunk, self._dbg_buf = self._dbg_buf, ""
+        visible, variables = debugger.split_output(chunk)
+        if variables is not None:
+            self.show_variables(variables)
+        if visible.strip():
+            self.append_output(visible, False)
+        if "The program finished" in chunk or "The program exited" in chunk:
+            self.runner.send("q")
+            return
+        stop = debugger.last_stop(chunk)
+        if stop:
+            self.debug_stopped(*stop)
+        elif self._dbg_state == "init" and "(Pdb)" in chunk:
+            self.debug_stopped(None, None)
+
+    def debug_stopped(self, path, line):
+        editor = self._dbg_editor
+        if self._dbg_state == "init":
+            self._dbg_state = "running"
+            commands = debugger.breakpoint_commands(editor.path, editor.breakpoints) if editor is not None else []
+            if commands:                                # run to the first breakpoint instead of waiting at line 1
+                for command in commands:
+                    self.runner.send(command)
+                self.runner.send("c")
+                return
+        self._set_stepping(True)
+        if path and os.path.exists(path):
+            target = self.open_path(path)
+            if target is not None:
+                self.clear_debug_marks()
+                target.show_debug_line(line)
+        self.runner.send(debugger.VARS_COMMAND)
+
+    def clear_debug_marks(self):
+        for i in range(self.tabs.count()):
+            ed = self.tabs.widget(i)
+            if ed.debug_line:
+                ed.show_debug_line(None)
+
+    def show_variables(self, variables):
+        self.variables.clear()
+        for name, value in sorted(variables.items()):
+            self.variables.addTopLevelItem(QTreeWidgetItem([name, value]))
+        self.variables.resizeColumnToContents(0)
+
+    def end_debug(self):
+        self.debugging = False
+        self._dbg_state = None
+        self._dbg_buf = ""
+        self._set_stepping(False)
+        self.act_debug.setEnabled(True)
+        self.clear_debug_marks()
+
     def run_current(self):
         editor = self.current()
         if editor is None or self.runner.is_running():
@@ -693,6 +882,10 @@ class MainWindow(QMainWindow):
     def on_finished(self, code, errors, stopped):
         self.act_run.setEnabled(True)
         self.act_stop.setEnabled(False)
+        if self.debugging:
+            self.end_debug()
+            self.append_output("\n" + tr("Debugger closed") + "\n", False)
+            return
         if stopped:
             self.append_output("\n" + tr("Stopped") + "\n", False)
             return

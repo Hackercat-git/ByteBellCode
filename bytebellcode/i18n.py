@@ -71,6 +71,16 @@ NL = {
     "not valid base64": "geen geldige base64", "not valid hex": "geen geldige hex", "fill in a key": "vul een sleutel in",
     "the key must be a number": "de sleutel moet een getal zijn",
     "binary input must be groups of 8 bits (0 and 1)": "binaire invoer moet groepen van 8 bits zijn (0 en 1)",
+    "Variables": "Variabelen", "Value": "Waarde", "Outline": "Overzicht", "No functions or classes found": "Geen functies of klassen gevonden",
+    "Command palette...": "Opdrachtenpalet...", "Go to file...": "Naar bestand...", "Format file": "Bestand opmaken",
+    "Duplicate line": "Regel dupliceren", "Delete line": "Regel verwijderen", "Debug": "Debuggen",
+    "Toggle breakpoint": "Breekpunt aan/uit", "Step over": "Stap over", "Step into": "Stap in", "Step out": "Stap uit",
+    "Continue": "Doorgaan", "Type a command...": "Typ een opdracht...", "Type a file name...": "Typ een bestandsnaam...",
+    "Formatted with {tool}": "Opgemaakt met {tool}", "Already formatted ({tool})": "Al netjes opgemaakt ({tool})",
+    "The debugger works for Python files.": "De debugger werkt voor Python-bestanden.", "Debugger closed": "Debugger gesloten",
+    "Replace with": "Vervangen door", "Replace in all files": "Vervang in alle bestanden", "files": "bestanden",
+    "Replace \"{a}\" with \"{b}\" in all files? Use Git to undo it.": "\"{a}\" vervangen door \"{b}\" in alle bestanden? Met Git kun je het ongedaan maken.",
+    "skipped {n} files (unsaved or not text)": "{n} bestanden overgeslagen (niet opgeslagen of geen tekst)",
 }
 
 _nl = None

@@ -4,18 +4,21 @@ import os
 import re
 from pathlib import Path
 
-from PyQt6.QtCore import QRect, QSize, QStringListModel, Qt, QTimer
+from PyQt6.QtCore import QPoint, QRect, QSize, QStringListModel, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat
 from PyQt6.QtWidgets import QCompleter, QPlainTextEdit, QTextEdit, QWidget
 
 from . import theme
+from . import snippets
 from .highlight import LANGUAGES, Highlighter, language_for
 
 INDENT = "    "
 PAIRS = {"(": ")", "[": "]", "{": "}", '"': '"', "'": "'"}
 MIN_FONT, MAX_FONT, DEFAULT_FONT = 8, 32, 11
 BIG_FILE = 1_000_000          # characters; above this no syntax colours
-COMMENT_PREFIX = {"python": "# ", "bash": "# ", "javascript": "// ", "java": "// ", "c": "// "}
+COMMENT_PREFIX = {"python": "# ", "bash": "# ", "javascript": "// ", "java": "// ", "c": "// ", "go": "// ", "rust": "// ",
+                  "php": "// ", "ruby": "# ", "perl": "# ", "r": "# ", "julia": "# ", "powershell": "# ", "lua": "-- ",
+                  "sql": "-- ", "batch": "REM "}
 
 
 class _Gutter(QWidget):
@@ -29,6 +32,9 @@ class _Gutter(QWidget):
     def paintEvent(self, event):
         self.editor.paint_gutter(event)
 
+    def mousePressEvent(self, event):
+        self.editor.gutter_click(int(event.position().y()))
+
 
 class CodeEditor(QPlainTextEdit):
     def __init__(self, path=None, parent=None):
@@ -41,6 +47,8 @@ class CodeEditor(QPlainTextEdit):
         self._completer = None
         self.baseline = None         # the saved text, line by line; None for a new file
         self.changed_lines = set()    # line numbers (1-based) that differ from the saved text
+        self.breakpoints = set()      # line numbers (1-based) where the debugger stops
+        self.debug_line = None        # the line the debugger is waiting at
         self.too_big = False          # very large files are shown without colours to stay fast
         self._change_timer = QTimer(self)
         self._change_timer.setSingleShot(True)
@@ -173,6 +181,14 @@ class CodeEditor(QPlainTextEdit):
                 else:
                     painter.setPen(QColor(theme.DIM))
                 painter.drawText(0, top, self.gutter.width() - 8, height, Qt.AlignmentFlag.AlignRight, str(number + 1))
+                if number + 1 in self.breakpoints:
+                    painter.setBrush(QColor(theme.ERROR))
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.drawEllipse(3, top + (height - 8) // 2, 8, 8)
+                if number + 1 == self.debug_line:
+                    painter.setBrush(QColor("#F5A623"))
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.drawPolygon([QPoint(2, top + 2), QPoint(2, top + height - 2), QPoint(11, top + height // 2)])
                 if number + 1 in self.changed_lines:
                     painter.fillRect(self.gutter.width() - 4, top, 3, max(1, bottom - top), change_colour)
             block = block.next()
@@ -189,6 +205,16 @@ class CodeEditor(QPlainTextEdit):
         cur.cursor = self.textCursor()
         cur.cursor.clearSelection()
         marks.append(cur)
+        if self.debug_line:
+            block = self.document().findBlockByNumber(self.debug_line - 1)
+            if block.isValid():
+                dbg = QTextEdit.ExtraSelection()
+                dbg.format = QTextCharFormat()
+                dbg.format.setBackground(QColor(245, 166, 35, 70))
+                dbg.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+                dbg.cursor = self.textCursor()
+                dbg.cursor.setPosition(block.position())
+                marks.append(dbg)
         if self.error_line:
             block = self.document().findBlockByNumber(self.error_line - 1)
             if block.isValid():
@@ -242,6 +268,140 @@ class CodeEditor(QPlainTextEdit):
             self.error_line = None
             self.error_word = ""
             self._refresh_marks()
+
+    # ---- breakpoints and the debugger's current line
+    def gutter_click(self, y):
+        cursor = self.cursorForPosition(QPoint(0, max(0, y)))
+        self.toggle_breakpoint(cursor.blockNumber() + 1)
+
+    def toggle_breakpoint(self, line=None):
+        line = line or self.textCursor().blockNumber() + 1
+        self.breakpoints.symmetric_difference_update({line})
+        self.gutter.update()
+
+    def show_debug_line(self, line):
+        self.debug_line = line
+        self._refresh_marks()
+        if line:
+            self.goto_line(line)
+
+    # ---- editing helpers: duplicate, move and delete a line, format, snippets
+    def _line_range(self):
+        """(cursor spanning the whole lines of the selection, first block, last block)."""
+        cursor = self.textCursor()
+        start, end = cursor.selectionStart(), cursor.selectionEnd()
+        doc = self.document()
+        first = doc.findBlock(start)
+        last = doc.findBlock(end)
+        if end > start and end == last.position():
+            last = last.previous()                    # a selection that ends at the start of a line does not include it
+        return first, last
+
+    def duplicate_line(self):
+        first, last = self._line_range()
+        cursor = self.textCursor()
+        cursor.beginEditBlock()
+        text = "\n".join(self._block_text(b) for b in self._blocks(first, last))
+        cursor.setPosition(last.position() + last.length() - 1)
+        cursor.insertText("\n" + text)
+        cursor.endEditBlock()
+
+    def move_line(self, delta):
+        first, last = self._line_range()
+        doc = self.document()
+        neighbour = last.next() if delta > 0 else first.previous()
+        if not neighbour.isValid():
+            return
+        block_text = "\n".join(self._block_text(b) for b in self._blocks(first, last))
+        other = neighbour.text()
+        target_line = first.blockNumber() + delta          # blocks are not valid after the edit: remember the number now
+        cursor = self.textCursor()
+        cursor.beginEditBlock()
+        if delta > 0:
+            cursor.setPosition(first.position())
+            cursor.setPosition(neighbour.position() + neighbour.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+            cursor.insertText(other + "\n" + block_text)
+        else:
+            cursor.setPosition(neighbour.position())
+            cursor.setPosition(last.position() + last.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+            cursor.insertText(block_text + "\n" + other)
+        cursor.endEditBlock()
+        cursor.setPosition(doc.findBlockByNumber(target_line).position())
+        self.setTextCursor(cursor)
+
+    def delete_line(self):
+        first, last = self._line_range()
+        cursor = self.textCursor()
+        cursor.beginEditBlock()
+        if last.next().isValid():
+            cursor.setPosition(first.position())
+            cursor.setPosition(last.next().position(), QTextCursor.MoveMode.KeepAnchor)
+        elif first.previous().isValid():
+            cursor.setPosition(first.previous().position() + first.previous().length() - 1)
+            cursor.setPosition(last.position() + last.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+        else:
+            cursor.setPosition(first.position())
+            cursor.setPosition(last.position() + last.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+        cursor.removeSelectedText()
+        cursor.endEditBlock()
+
+    @staticmethod
+    def _block_text(block):
+        return block.text()
+
+    @staticmethod
+    def _blocks(first, last):
+        block = first
+        while block.isValid():
+            yield block
+            if block == last:
+                return
+            block = block.next()
+
+    def replace_all_text(self, text):
+        """Replace the whole text as one undo step (keeps the cursor line)."""
+        if text == self.toPlainText():
+            return False
+        line = self.textCursor().blockNumber()
+        cursor = self.textCursor()
+        cursor.beginEditBlock()
+        cursor.select(QTextCursor.SelectionType.Document)
+        cursor.insertText(text)
+        cursor.endEditBlock()
+        block = self.document().findBlockByNumber(min(line, self.blockCount() - 1))
+        cursor.setPosition(block.position())
+        self.setTextCursor(cursor)
+        return True
+
+    def try_snippet(self):
+        """Tab after a snippet word (like "for" or "def") turns it into a block. True when something was expanded."""
+        cursor = self.textCursor()
+        if cursor.hasSelection():
+            return False
+        before = cursor.block().text()[:cursor.positionInBlock()]
+        m = re.search(r"(\w+)$", before)
+        if not m or before[:m.start()].strip():
+            return False                               # only at the start of a line (after the indent)
+        word = m.group(1)
+        expanded = snippets.expand(self.language, word)
+        if expanded is None:
+            return False
+        body, offset = expanded
+        indent = before[:m.start()]
+        tab = "\t" if self.language == "go" else INDENT
+
+        def fit(text):
+            return text.replace("\t", tab).replace("\n", "\n" + indent)
+
+        start = cursor.position() - len(word)
+        cursor.beginEditBlock()
+        cursor.setPosition(start)
+        cursor.setPosition(start + len(word), QTextCursor.MoveMode.KeepAnchor)
+        cursor.insertText(fit(body))
+        cursor.endEditBlock()
+        cursor.setPosition(start + len(fit(body[:offset])))
+        self.setTextCursor(cursor)
+        return True
 
     # ---- comment toggle (Ctrl+/)
     def toggle_comment(self):
@@ -381,6 +541,17 @@ class CodeEditor(QPlainTextEdit):
                 return
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not mods & Qt.KeyboardModifier.ShiftModifier:
             self._newline_with_indent()
+            return
+        if key == Qt.Key.Key_D and mods == Qt.KeyboardModifier.ControlModifier:
+            self.duplicate_line()
+            return
+        if key == Qt.Key.Key_K and mods == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
+            self.delete_line()
+            return
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down) and mods == Qt.KeyboardModifier.AltModifier:
+            self.move_line(1 if key == Qt.Key.Key_Down else -1)
+            return
+        if key == Qt.Key.Key_Tab and not mods and self.try_snippet():
             return
         if key == Qt.Key.Key_Tab and not mods:
             cursor = self.textCursor()

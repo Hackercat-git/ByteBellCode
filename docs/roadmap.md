@@ -13,14 +13,21 @@
 - [x] File tree: new file/folder, rename, move to trash (nothing is deleted for good)
 - [ ] More exercises for JavaScript and Java, a "next exercise" button
 - [ ] Step-by-step explanation of what a line does (offline)
-- [ ] Format on save for Python/JSON
+- [x] Format file (Ctrl+Alt+L): ruff/black, prettier, gofmt, rustfmt, clang-format when installed; JSON built in; otherwise whitespace tidy
+- [ ] Format on save
 
 ## B. Developers
 - [x] Git panel: status, diff, stage/unstage, commit (no push button on purpose)
 - [x] Search in all files (Ctrl+Shift+F)
 - [x] Embedded terminal (command runner, `cd` works; no full-screen programs)
+- [x] Command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab)
+- [x] Debugger for Python (pdb): breakpoints in the gutter (F9), Debug (F6), step over/into/out, continue, variables panel
+- [x] Replace in all files, duplicate/move/delete line (Ctrl+D, Alt+Up/Down, Ctrl+Shift+K)
+- [x] Run: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch, PowerShell
 - [ ] Language server (LSP): go to definition, hover docs (word completion exists)
+- [ ] Debugger for other languages (debug adapter protocol)
 - [ ] Code folding, multi-cursor, split view
+- [ ] Run configurations (arguments, working folder), Python environment picker, run tests
 - [ ] Python extensions
 
 ## C. Security / CTF

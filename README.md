@@ -5,9 +5,9 @@ for everyday work. Everything runs on your own computer: no account, no server, 
 
 Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux and Windows.
 
-## What it does (v0.3)
+## What it does (v0.4)
 **Learning**
-- **Run button (F5)** for Python, JavaScript (Node), Bash, Java, C, C++ and Go; type answers to `input()` in the box under the output
+- **Run button (F5)** for 19 file types: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch and PowerShell (a button installs a missing compiler on Windows); type answers to `input()` in the box under the output
 - **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked red and the wrong name
   gets a wavy underline. Works offline, no AI needed. Covers common Python, JavaScript, C, Java and Bash errors.
 - **Exercises** (Help menu): 10 small Python assignments with an automatic check
@@ -17,7 +17,9 @@ Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackerca
 - Tabs (restored next time), line numbers, auto-indent, auto-close brackets and quotes, comment toggle (Ctrl+/), word completion (Ctrl+Space)
 - Find/replace (Ctrl+F, Ctrl+H), go to line (Ctrl+G), search in all files (Ctrl+Shift+F), text size (Ctrl +/-/0)
 - Changed lines are marked in the gutter; files changed by other programs are reloaded; file tree with new/rename/move to trash
-- Syntax colours for Python, JavaScript, Java, C/C++, Bash, JSON; dark and light theme
+- Syntax colours for 17 languages (Python, JavaScript, Java, C/C++, Go, Rust, PHP, Ruby, Lua, Perl, R, Julia, SQL, PowerShell, Batch, Bash, JSON); dark and light theme
+- Like the big IDEs: command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab), format file (Ctrl+Alt+L), duplicate/move/delete line, replace in all files
+- **Debugger for Python** (F6): click the gutter or press F9 for a breakpoint, step over (F10), into (F11), out (Shift+F11), continue (F8), variables panel
 
 **Developer and security tools**
 - Git panel (status, diff, stage, commit; no push button on purpose), terminal, hex view

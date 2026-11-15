@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
-from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                             QPushButton, QVBoxLayout, QWidget)
 
 from .i18n import tr
 
@@ -44,6 +45,38 @@ def search_files(root, query, case=False, regex=False, limit=1000, should_stop=l
                         return
 
 
+def replace_in_files(root, query, replacement, case=False, regex=False, skip=()):
+    """Replace in every text file under root. Returns (changed files, replacements, skipped paths).
+    Files in skip (for example open with unsaved edits) are left alone and listed in skipped."""
+    flags = 0 if case else re.IGNORECASE
+    try:
+        rx = re.compile(query if regex else re.escape(query), flags)
+    except re.error:
+        return [], 0, []
+    skip = {os.path.normcase(os.path.abspath(p)) for p in skip}
+    changed, total, skipped = [], 0, []
+    paths = {p for p, _n, _t in search_files(root, query, case, regex, limit=10 ** 9)}
+    for path in sorted(paths):
+        if os.path.normcase(os.path.abspath(path)) in skip:
+            skipped.append(str(path))
+            continue
+        try:
+            text = Path(path).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            skipped.append(str(path))
+            continue
+        try:
+            new, count = rx.subn((lambda _m: replacement) if not regex else replacement, text)
+        except re.error:
+            skipped.append(str(path))
+            continue
+        if count and new != text:
+            Path(path).write_bytes(new.encode("utf-8"))
+            changed.append(str(path))
+            total += count
+    return changed, total, skipped
+
+
 class SearchThread(QThread):
     found = pyqtSignal(str, int, str)
 
@@ -78,8 +111,16 @@ class SearchPanel(QWidget):
         top.addWidget(self.query, 1)
         top.addWidget(self.case)
         top.addWidget(self.regex)
+        self.replacement = QLineEdit()
+        self.replacement.setPlaceholderText(tr("Replace with"))
+        self.replace_button = QPushButton(tr("Replace in all files"))
+        self.replace_button.clicked.connect(self.replace_all)
+        second = QHBoxLayout()
+        second.addWidget(self.replacement, 1)
+        second.addWidget(self.replace_button)
         box = QVBoxLayout(self)
         box.addLayout(top)
+        box.addLayout(second)
         box.addWidget(self.status)
         box.addWidget(self.results, 1)
         self.query.returnPressed.connect(self.start)
@@ -119,6 +160,26 @@ class SearchPanel(QWidget):
     def finished(self):
         n = self.results.count()
         self.status.setText(tr("{n} results").format(n=n) if n else tr("No matches"))
+
+    def replace_all(self, confirm=True):
+        """Replace the search text in all files after asking. Open files with unsaved changes are skipped."""
+        text = self.query.text()
+        if not text or not self.root:
+            return None
+        if confirm and QMessageBox.question(
+                self, "ByteBell Code",
+                tr("Replace \"{a}\" with \"{b}\" in all files? Use Git to undo it.").format(a=text, b=self.replacement.text())
+        ) != QMessageBox.StandardButton.Yes:
+            return None
+        unsaved = self.window.unsaved_paths()
+        changed, total, skipped = replace_in_files(self.root, text, self.replacement.text(), self.case.isChecked(),
+                                                   self.regex.isChecked(), unsaved)
+        note = tr("{n} replaced").format(n=total) + f" ({len(changed)} " + tr("files") + ")"
+        if skipped:
+            note += " - " + tr("skipped {n} files (unsaved or not text)").format(n=len(skipped))
+        self.results.clear()
+        self.status.setText(note)
+        return changed, total, skipped
 
     def open_result(self, item):
         path, number = item.data(256)

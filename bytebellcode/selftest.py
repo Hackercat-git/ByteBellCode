@@ -5,8 +5,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-MODULES = ["ai", "app", "editor", "exercises", "exercises_ui", "explain", "explain_more", "findbar", "gitpanel",
-           "highlight", "i18n", "runner", "searchpanel", "secrets_scan", "terminal", "theme", "tools", "tools_ui"]
+MODULES = ["ai", "app", "debugger", "editor", "exercises", "exercises_ui", "explain", "explain_more", "findbar", "formatter", "gitpanel",
+           "highlight", "i18n", "outline", "palette", "runner", "searchpanel", "snippets", "secrets_scan", "terminal", "theme", "tools", "tools_ui"]
 
 
 def run():

@@ -309,11 +309,16 @@ class Runner(QObject):
     def is_running(self):
         return self.proc is not None
 
-    def start(self, path):
+    def start(self, path, debug=False):
+        """Run a file. debug=True (Python only) starts it under pdb, waiting at the first line."""
         if self.proc is not None:
             return
         self.tmp = tempfile.mkdtemp(prefix="bytebellcode-")
-        self.steps = build_steps(path, self.tmp)
+        if debug:
+            python = find_python() or sys.executable
+            self.steps = [[python, "-u", "-m", "pdb", str(Path(str(path)).resolve())]]
+        else:
+            self.steps = build_steps(path, self.tmp)
         self.cwd = str(Path(str(path)).resolve().parent)
         self.errors = ""
         self.stopped = False
