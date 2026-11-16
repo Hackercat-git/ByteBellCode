@@ -7,7 +7,8 @@ from pathlib import Path
 
 MODULES = ["ai", "app", "debugger", "editor", "exercises", "exercises_ui", "explain", "explain_more", "findbar", "formatter", "gitbase", "gitpanel",
            "highlight", "i18n", "lsp", "outline", "palette", "runner", "searchpanel", "snippets", "secrets_scan", "terminal", "testrun", "theme", "tools", "tools_ui", "venvs",
-           "ctfnotes", "elfinfo", "features", "plugins", "symbols", "templates", "templates_ui", "whatsnew"]
+           "ctfnotes", "elfinfo", "features", "plugins", "symbols", "templates", "templates_ui", "whatsnew",
+           "ctfdecode", "dap", "disasm", "docs", "features08", "hexview", "history", "lessons", "remote", "updater"]
 
 
 def run():

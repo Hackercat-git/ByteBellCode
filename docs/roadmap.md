@@ -12,7 +12,9 @@
 - [x] Changed lines marked in the gutter, files changed by other programs are reloaded
 - [x] File tree: new file/folder, rename, move to trash (nothing is deleted for good)
 - [x] Exercises for JavaScript and Bash (0.7)
-- [ ] Exercises for Java, a "next exercise" button
+- [x] Guided lessons with a "next lesson" button (Help > Lessons, 0.8)
+- [x] Local history, offline docs on F1 (0.8)
+- [ ] Exercises for Java
 - [x] Project templates (File > New project, 0.7)
 - [ ] Step-by-step explanation of what a line does (offline)
 - [x] Format file (Ctrl+Alt+L): ruff/black, prettier, gofmt, rustfmt, clang-format when installed; JSON built in; otherwise whitespace tidy
@@ -27,7 +29,7 @@
 - [x] Replace in all files, duplicate/move/delete line (Ctrl+D, Alt+Up/Down, Ctrl+Shift+K)
 - [x] Run: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch, PowerShell
 - [x] Language server (LSP, 0.6): errors and warnings while you type, completion, go to definition (F12), info (Ctrl+I); uses pyright, pylsp, typescript-language-server, gopls, rust-analyzer, clangd... when installed (tried with pylsp)
-- [ ] Debugger for other languages (debug adapter protocol)
+- [x] Debugger for other languages (debug adapter protocol, 0.8): Alt+F6; needs debugpy, lldb-dap/gdb or js-debug installed
 - [x] Go to symbol in project (Ctrl+T), rename (F2), quick fixes (Ctrl+.), stage single changes (0.7)
 - [x] Code folding (click the arrow in the gutter, or Ctrl+Shift+[), matching bracket highlight, word wrap (Alt+Z)
 - [x] Run arguments per file, Run tests (F7: pytest, npm, cargo, go, maven, gradle), install a Python package from the Run menu, Open recent, format on save
@@ -41,6 +43,7 @@
 - [x] Hex view, base64/hex/rot13/Caesar/XOR/URL/binary/hash helpers (Tools menu)
 - [x] Warning when a saved file or a commit looks like it holds a secret (.env, keys, tokens)
 - [x] Notes per challenge (CTF panel), ELF info (checksec-like), secrets in Git history (0.7)
+- [x] Hex editor, disassembly, decoder panel with "Try everything" (0.8)
 - [ ] Snippet library
 - [ ] PassPy link for secrets
 
@@ -52,8 +55,10 @@
 ## Windows
 - [x] PyInstaller build, portable zip, Inno Setup installer script, workflow with smoke test (exe tested on Windows 11)
 - [x] Finds a real Python (not the Store stub), Git Bash, `winget` hints
-- [ ] Code signing, installer built and tried end to end (needs Inno Setup)
+- [x] Installer built and tried end to end (0.7)
+- [ ] Code signing: `packaging/windows/sign.ps1` is ready, needs a certificate (.pfx) from a certificate authority
 
 ## Later
+- [x] Remote files over SSH, update check, .deb and .rpm packages (0.8; the packages are built and installed in Debian and Fedora containers)
 - [x] macOS build (0.6): `packaging/macos/build.sh` makes a .app and .dmg (tried on an Apple Silicon Mac); CI workflow for Apple Silicon and Intel; ad-hoc signed, no Apple developer signature yet
 - [ ] Rewrite hot paths in C++ only if Python becomes too slow (measure first)

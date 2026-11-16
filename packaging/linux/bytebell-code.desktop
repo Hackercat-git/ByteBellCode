@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ByteBell Code
+GenericName=Code editor
+Comment=A simple, friendly code editor with a Learn mode
+Exec=bytebell-code %F
+Icon=bytebell-code
+Terminal=false
+Categories=Development;TextEditor;Education;
+MimeType=text/plain;text/x-python;text/x-csrc;text/x-c++src;text/x-java;application/x-shellscript;

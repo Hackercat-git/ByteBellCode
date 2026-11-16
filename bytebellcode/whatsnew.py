@@ -1,6 +1,23 @@
 """What's new: shown once after an update (Help > What's new shows it again). English and Dutch."""
 
 NOTES = {
+    "0.8.0": (
+        ["Lessons (Help > Lessons): seven short steps for beginners, each opens when the one before is done.",
+         "Debug any language: Alt+F6 uses a debug adapter (debugpy for Python, lldb-dap or gdb for C/C++/Rust). F6 is still the built-in Python debugger.",
+         "Local history: every save keeps a copy; Edit > Local history shows and restores them.",
+         "F1 shows documentation for the word under the cursor, offline.",
+         "Hex editor (edit bytes, search, go to offset) and disassembly (objdump or radare2) in the Tools menu.",
+         "Decoder panel for CTF: base64, hex, XOR, ROT, morse... and Try everything finds flags in layered encodings.",
+         "Open remote files over SSH (File > Open remote file): saving uploads the file.",
+         "Update check (Help > Check for updates), optionally every week. Packages for Debian/Ubuntu (.deb) and Fedora (.rpm)."],
+        ["Lessen (Help > Lessen): zeven korte stappen voor beginners, elke stap opent als de vorige klaar is.",
+         "Debuggen in elke taal: Alt+F6 gebruikt een debug-adapter (debugpy voor Python, lldb-dap of gdb voor C/C++/Rust). F6 blijft de ingebouwde Python-debugger.",
+         "Lokale geschiedenis: elke keer opslaan bewaart een kopie; Bewerken > Lokale geschiedenis toont en herstelt ze.",
+         "F1 toont offline documentatie bij het woord onder de cursor.",
+         "Hex-editor (bytes aanpassen, zoeken, naar offset) en disassembly (objdump of radare2) in het menu Extra.",
+         "Decoder-paneel voor CTF: base64, hex, XOR, ROT, morse... en Alles proberen vindt vlaggen in gelaagde codering.",
+         "Externe bestanden openen via SSH (Bestand > Extern bestand openen): opslaan uploadt het bestand.",
+         "Updatecontrole (Help > Op updates controleren), eventueel elke week. Pakketten voor Debian/Ubuntu (.deb) en Fedora (.rpm)."]),
     "0.7.0": (
         ["New project: File > New project... makes a folder with working starter files (Python, game, web page, Node, C, Java, Bash, CTF).",
          "Go to symbol in project: Ctrl+T finds functions and classes in every file.",

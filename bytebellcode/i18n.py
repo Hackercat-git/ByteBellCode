@@ -117,6 +117,41 @@ NL = {
         "Klik op een regel in de diff rechts en druk hier om alleen die wijziging te stagen",
     "Click a line inside a change in the diff first. New files: use Stage.":
         "Klik eerst op een regel in een wijziging in de diff. Nieuwe bestanden: gebruik Stagen.",
+    "Paste text to decode": "Plak tekst om te decoderen", "XOR key (text or 0x..)": "XOR-sleutel (tekst of 0x..)", "Decode": "Decoderen",
+    "Encode": "Coderen", "Try everything": "Alles proberen", "XOR": "XOR", "That is not valid {kind}.": "Dat is geen geldige {kind}.",
+    "Nothing readable found.": "Niets leesbaars gevonden.", "That is not a valid key.": "Dat is geen geldige sleutel.",
+    "Find bytes (48 65 6c) or text (\"Hello\")": "Zoek bytes (48 65 6c) of tekst (\"Hello\")",
+    "Go to offset (0x...)": "Ga naar offset (0x...)", "Apply edits": "Wijzigingen toepassen",
+    "File is too big for the hex view.": "Bestand is te groot voor de hexweergave.", "{n} bytes": "{n} bytes",
+    "That is not a valid offset.": "Dat is geen geldige offset.", "Not found": "Niet gevonden",
+    "Match {i} of {n} at 0x{off:x}": "Treffer {i} van {n} op 0x{off:x}",
+    "The dump has a broken line; the offsets must follow each other.":
+        "De dump heeft een kapotte regel; de offsets moeten op elkaar aansluiten.",
+    "Saved {name}": "{name} opgeslagen", "Lessons": "Lessen", "Open the exercise": "De opdracht openen", "Next lesson": "Volgende les",
+    "Finish the lesson before this one first.": "Rond eerst de les hiervoor af.", "Your turn": "Jouw beurt",
+    "No debugger found for {lang}. Install one with: {hint}": "Geen debugger gevonden voor {lang}. Installeer er een met: {hint}",
+    "No C compiler found (install gcc or clang).": "Geen C-compiler gevonden (installeer gcc of clang).",
+    "Local history": "Lokale geschiedenis", "Restore this version": "Deze versie terugzetten", "Local history...": "Lokale geschiedenis...",
+    "Documentation for word under cursor": "Documentatie bij het woord onder de cursor", "Open in hex editor...": "Openen in hex-editor...",
+    "Disassemble program...": "Programma disassembleren...", "Lessons...": "Lessen...", "Debug with debug adapter": "Debuggen met debug-adapter",
+    "Open remote file (SSH)...": "Extern bestand openen (SSH)...", "Check for updates": "Op updates controleren",
+    "Check for updates every week": "Elke week op updates controleren", "Hex": "Hex", "Decoder": "Decoder",
+    "Uploaded to {host}": "Geüpload naar {host}", "Could not upload to {host}: {err}": "Uploaden naar {host} mislukt: {err}",
+    "No saved versions yet. Every save keeps one.": "Nog geen bewaarde versies. Elke keer opslaan bewaart er een.",
+    "No documentation found for '{word}'.": "Geen documentatie gevonden voor '{word}'.",
+    "No disassembler found. Install binutils (objdump) or radare2.": "Geen disassembler gevonden. Installeer binutils (objdump) of radare2.",
+    "Could not disassemble: {err}": "Disassembleren mislukt: {err}", "No debugger for this kind of file.": "Geen debugger voor dit soort bestand.",
+    "The program finished": "Het programma is klaar",
+    "ssh is not installed. On Windows turn on 'OpenSSH Client' in Optional features.":
+        "ssh is niet geïnstalleerd. Zet op Windows 'OpenSSH-client' aan bij Optionele onderdelen.",
+    "Server (user@host or a name from ~/.ssh/config)": "Server (gebruiker@host of een naam uit ~/.ssh/config)",
+    "Could not open {path} on {host}: {err}": "Kon {path} op {host} niet openen: {err}",
+    "Editing {path} on {host}: saving uploads it.": "{path} op {host} bewerken: opslaan uploadt het.",
+    "Could not connect to {host}: {err}": "Kon niet verbinden met {host}: {err}", "Pick a file or folder": "Kies een bestand of map",
+    "Version {v} is available.": "Versie {v} is beschikbaar.", "Open the download page": "Open de downloadpagina",
+    "You have the latest version.": "Je hebt de nieuwste versie.",
+    "Could not check for updates ({why}). You can look yourself: {url}":
+        "Kon niet op updates controleren ({why}). Kijk zelf op: {url}",
 }
 
 _nl = None

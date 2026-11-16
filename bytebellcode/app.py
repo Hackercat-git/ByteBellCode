@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialo
 from . import __version__, ai, debugger, explain, formatter, lsp, palette, runner, secrets_scan, testrun, theme, venvs
 from .editor import DEFAULT_FONT, CodeEditor
 from .features import FeaturesMixin
+from .features08 import Features08Mixin
 from .findbar import FindBar
 from .gitpanel import GitPanel
 from .i18n import is_dutch, tr
@@ -61,7 +62,7 @@ def default_folder():
 FORMAT_ON_SAVE = {"python", "json", "go", "rust", "javascript", "c", "java"}
 
 
-class MainWindow(FeaturesMixin, QMainWindow):
+class MainWindow(Features08Mixin, FeaturesMixin, QMainWindow):
     def __init__(self):
         super().__init__()
         self.settings = make_settings()
@@ -445,6 +446,7 @@ class MainWindow(FeaturesMixin, QMainWindow):
             run_btn.setToolTip("F5")
         self.act_run.setText("▶ " + tr("Run"))
         self._build_features()
+        self._build_features08()
 
     # ------------------------------------------------------------------ tabs and files
     def current(self):
@@ -649,6 +651,7 @@ class MainWindow(FeaturesMixin, QMainWindow):
         except OSError as e:
             QMessageBox.warning(self, "ByteBell Code", tr("Could not save {name}: {err}").format(name=Path(path).name, err=e))
             return False
+        self.after_save(editor)
         self.refresh_title(editor)
         self.update_status()
         self._watch(editor)
@@ -968,7 +971,7 @@ class MainWindow(FeaturesMixin, QMainWindow):
         if editor is None or self.runner.is_running():
             return
         if editor.language != "python":
-            self.set_card(tr("The debugger works for Python files."), "warn")
+            self.debug_dap(editor)                  # other languages: a debug adapter (lldb-dap, gdb, js-debug)
             return
         if not editor.path:
             if not self.save_as(editor):
@@ -998,6 +1001,9 @@ class MainWindow(FeaturesMixin, QMainWindow):
         self.runner.start(editor.path, debug=True, args=self.run_args(editor.path))
 
     def debug_command(self, command):
+        if self.dap is not None and self.dap.running:
+            self.dap_command(command)
+            return
         if self.debugging and self.runner.is_running():
             self.runner.send(command)
 
@@ -1322,6 +1328,7 @@ def main(argv=None):
             window.set_folder(str(Path(arg).resolve().parent))
     window.show()
     window.show_whatsnew()
+    window.check_updates()
     if run:
         from PyQt6.QtCore import QTimer
         QTimer.singleShot(400, window.run_current)

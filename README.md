@@ -5,12 +5,13 @@ for everyday work. Everything runs on your own computer: no account, no server, 
 
 Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux, Windows and macOS.
 
-## What it does (v0.7)
+## What it does (v0.8)
 **Learning**
 - **Run button (F5)** for 19 file types: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch and PowerShell (a button installs a missing compiler on Windows); type answers to `input()` in the box under the output
 - **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked red and the wrong name
   gets a wavy underline. Works offline, no AI needed. Covers common Python, JavaScript, C, Java and Bash errors.
 - **Exercises** (Help menu): 10 small Python assignments with an automatic check
+- **Lessons** (Help > Lessons, 0.8): a course of seven short steps (print, variables, input, if, loops, lists, functions); a step opens when the one before is done
 - Optional local AI (Ollama), off by default: the "Ask AI" button explains the error in more detail. Nothing leaves the computer.
 
 **Editing**
@@ -27,10 +28,15 @@ Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackerca
 - **Language server** (0.6): when pyright, pylsp, typescript-language-server, gopls, rust-analyzer or clangd is installed you get errors and warnings while you type (wavy underline, hover for the message), completion (Ctrl+Space), go to definition (F12) and info (Ctrl+I). Switch off in the View menu; without a server nothing changes
 - **Several cursors**: Alt+click, Ctrl+Shift+D (next match), Ctrl+Alt+Up/Down; **split view** (Ctrl+\); **Choose Python** in the Run menu (a `.venv` in the project is used by itself)
 - The gutter shows what changed since the last commit: orange = changed, green = new, red = lines removed
+- **Debug any language** (Alt+F6, 0.8): talks to a debug adapter: debugpy (Python), lldb-dap or gdb (C, C++, Rust), js-debug (JavaScript); breakpoints, step, variables
+- **Local history** (Edit menu, 0.8): every save keeps a copy (50 per file) you can look at and restore; **F1** shows offline documentation for the word under the cursor
+- **Remote files over SSH** (File menu, 0.8): open, edit and save a file on a server; uses your ssh keys, no password is stored
+- **Update check** (Help menu): on request, or every week when you turn it on; it only reads a version number
 - **Debugger for Python** (F6): click the gutter or press F9 for a breakpoint, step over (F10), into (F11), out (Shift+F11), continue (F8), variables panel
 
 **Developer and security tools**
 - Git panel (status, diff, stage, commit; no push button on purpose), terminal, hex view
+- **Hex editor** (edit bytes, search, go to offset), **disassembly** (objdump or radare2) and a **Decoder** panel with *Try everything* for layered CTF encodings (0.8)
 - Tools menu: base64, hex, ROT13, Caesar, XOR, URL, binary, MD5/SHA
 - Warns when a saved file or a commit looks like it holds a secret (`.env`, keys, tokens)
 
