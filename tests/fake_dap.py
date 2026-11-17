@@ -59,7 +59,8 @@ while True:
     elif command == "scopes":
         respond(request, {"scopes": [{"name": "Locals", "variablesReference": 5}]})
     elif command == "variables":
-        respond(request, {"variables": [{"name": "x", "value": "41", "variablesReference": 0}]})
+        respond(request, {"variables": [{"name": "special variables", "value": "", "variablesReference": 9},
+                                         {"name": "x", "value": "41", "variablesReference": 0}]})
     elif command in ("continue", "next"):
         respond(request, {})
         if command == "continue":

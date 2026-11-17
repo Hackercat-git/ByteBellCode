@@ -44,7 +44,7 @@ def run(path, function=None, intel=True, tool=None, timeout=60):
 
 def functions(text):
     """Names of the functions in objdump output, in order."""
-    return [m.group(2) for m in (SYMBOL.match(line) for line in text.split("\n")) if m]
+    return [m.group(2) for m in (SYMBOL.match(line) for line in text.split("\n")) if m and "-0x" not in m.group(2)]
 
 
 def section(text, function):

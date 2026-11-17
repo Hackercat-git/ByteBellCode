@@ -135,7 +135,7 @@ SAMPLE = """
 
 
 def test_disasm_helpers():
-    assert disasm.functions(SAMPLE) == ["main", "helper"]
+    assert disasm.functions(SAMPLE + "0000000000001020 <puts@plt-0x10>:\n") == ["main", "helper"]
     assert "ret" not in disasm.section(SAMPLE, "main") and "gets@plt" in disasm.section(SAMPLE, "main")
     assert disasm.calls(SAMPLE) == ["gets@plt", "puts@plt"]
     cmd = disasm.command(("objdump", "/usr/bin/objdump"), "/bin/ls", "main")
@@ -252,6 +252,15 @@ def test_dap_session_with_fake_adapter(qapp, tmp_path):
     session.resume()
     assert wait_for(qapp, lambda: ended)
     session.stop()
+    wait_for(qapp, lambda: False, 0.5)
+    assert len(ended) == 1                                           # the event and the closing pipe say it only once
+
+
+def test_dap_finds_versioned_lldb(monkeypatch):
+    monkeypatch.setattr(dap.shutil, "which", lambda name: "/usr/bin/lldb-dap-19" if name == "lldb-dap-19" else None)
+    assert dap.find_adapter("c") == ["/usr/bin/lldb-dap-19"]
+    monkeypatch.setattr(dap.shutil, "which", lambda name: None)
+    assert dap.find_adapter("rust") is None
 
 
 def test_dap_missing_adapter_and_bad_command():

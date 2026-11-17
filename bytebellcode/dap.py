@@ -69,9 +69,10 @@ def find_adapter(language, python=None):
         python = python or sys.executable
         return [python, "-m", "debugpy.adapter"] if _python_has_debugpy(python) else None
     for argv in ADAPTERS.get(language, []):
-        exe = shutil.which(argv[0])
-        if exe:
-            return [exe, *argv[1:]]
+        for name in [argv[0]] + ([f"{argv[0]}-{v}" for v in range(30, 13, -1)] if argv[0].startswith("lldb-") else []):
+            exe = shutil.which(name)              # Debian and Ubuntu only ship the versioned name, like lldb-dap-19
+            if exe:
+                return [exe, *argv[1:]]
     return None
 
 
@@ -110,6 +111,7 @@ class DapSession(QObject):
         self.running = False
         self.breakpoints = {}                  # path -> [lines]
         self._events = []
+        self._ended = False
 
     # ---- transport
     def start(self):
@@ -132,8 +134,14 @@ class DapSession(QObject):
                 self._handle(message)
         except (OSError, ValueError):
             pass
-        self.running = False
-        self.ended.emit()
+        self._finish()
+
+    def _finish(self):
+        """Tell the window once that the session is over (the adapter's 'terminated' event and the closing pipe both say so)."""
+        if not self._ended:
+            self._ended = True
+            self.running = False
+            self.ended.emit()
 
     def send(self, command, arguments=None, callback=None):
         seq = next(self.seq)
@@ -175,8 +183,7 @@ class DapSession(QObject):
             if body.get("category") in (None, "stdout", "stderr", "console"):
                 self.output.emit(body.get("output", ""))
         elif name in ("terminated", "exited"):
-            self.running = False
-            self.ended.emit()
+            self._finish()
 
     def _on_stack(self, response, reason):
         frames = (response.get("body") or {}).get("stackFrames") or []
@@ -197,7 +204,9 @@ class DapSession(QObject):
 
     def _on_variables(self, response):
         items = (response.get("body") or {}).get("variables") or []
-        self.variables_ready.emit([(v.get("name", ""), v.get("value", "")) for v in items])
+        # debugpy adds groups ("special variables", "function variables") without a value: not useful in the list
+        self.variables_ready.emit([(v.get("name", ""), v.get("value", "")) for v in items
+                                   if not (v.get("value", "") == "" and str(v.get("name", "")).endswith(" variables"))])
 
     # ---- the conversation
     def debug(self, language, path, breakpoints=None, cwd=None, args=None):
