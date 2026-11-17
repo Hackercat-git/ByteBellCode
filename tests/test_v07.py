@@ -380,7 +380,7 @@ SH_SOLUTIONS = {
 
 
 def test_every_js_and_bash_exercise_is_covered():
-    other = {e.id for e in exercises.EXERCISES if e.lang != "python"}
+    other = {e.id for e in exercises.EXERCISES if e.lang in ("javascript", "bash")}
     assert other == set(JS_SOLUTIONS) | set(SH_SOLUTIONS)
 
 

@@ -103,10 +103,32 @@ EXERCISES += [
              "Print the numbers 1 to 5, each on its own line.",
              "Druk de getallen 1 tot en met 5 af, elk op een eigen regel.",
              "#!/usr/bin/env bash\n# hint: for i in 1 2 3 4 5; do ... done\n", [("", "1\n2\n3\n4\n5")], "bash"),
+    Exercise("java-hello", "Java: say hello", "Java: zeg hallo",
+             "Make the program print exactly: Hello, world!",
+             "Laat het programma precies dit afdrukken: Hello, world!",
+             "public class Main {\n    public static void main(String[] args) {\n        // hint: System.out.println(\"...\");\n    }\n}\n",
+             [("", "Hello, world!")], "java"),
+    Exercise("java-sum", "Java: add two numbers", "Java: twee getallen optellen",
+             "Read two whole numbers (one per line) and print their sum.",
+             "Lees twee gehele getallen (een per regel) en druk de som af.",
+             "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n"
+             "        Scanner in = new Scanner(System.in);\n        int a = in.nextInt();\n        int b = in.nextInt();\n        // print the sum\n    }\n}\n",
+             [("3\n4\n", "7"), ("10\n-2\n", "8")], "java"),
+    Exercise("java-count", "Java: count to five", "Java: tel tot vijf",
+             "Print the numbers 1 to 5, each on its own line.",
+             "Druk de getallen 1 tot en met 5 af, elk op een eigen regel.",
+             "public class Main {\n    public static void main(String[] args) {\n        // hint: for (int i = 1; i <= 5; i++) { ... }\n    }\n}\n",
+             [("", "1\n2\n3\n4\n5")], "java"),
+    Exercise("java-evenodd", "Java: even or odd", "Java: even of oneven",
+             "Read a whole number. Print even if it is even, otherwise odd.",
+             "Lees een geheel getal. Druk even af als het even is, anders odd.",
+             "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n"
+             "        int n = new Scanner(System.in).nextInt();\n        // hint: n % 2 is the remainder\n    }\n}\n",
+             [("4\n", "even"), ("7\n", "odd")], "java"),
 ]
 
-EXTENSIONS = {"python": ".py", "javascript": ".js", "bash": ".sh"}
-TOOL_NAMES = {"python": "python", "javascript": "node", "bash": "bash"}
+EXTENSIONS = {"python": ".py", "javascript": ".js", "bash": ".sh", "java": ".java"}
+TOOL_NAMES = {"python": "python", "javascript": "node", "bash": "bash", "java": "java"}
 
 BY_ID = {e.id: e for e in EXERCISES}
 
@@ -155,12 +177,15 @@ def check(exercise, path, python=None, timeout=8):
     ok, input, expected, got, error."""
     python = python or sys.executable
     flags = ["-u"] if exercise.lang == "python" else []
+    if exercise.lang == "java":
+        timeout = max(timeout, 30)             # java compiles the file first (needs a JDK, version 11 or newer)
     results = []
     for stdin, expected in exercise.cases:
         item = {"ok": False, "input": stdin, "expected": expected, "got": "", "error": ""}
         try:
             run = subprocess.run([python, *flags, str(path)], input=stdin.encode("utf-8"), capture_output=True,
-                                 timeout=timeout, creationflags=0x08000000 if sys.platform == "win32" else 0)
+                                 timeout=timeout, cwd=str(Path(path).resolve().parent),     # files a lesson writes land next to the exercise
+                                 creationflags=0x08000000 if sys.platform == "win32" else 0)
             out, err = run.stdout.decode("utf-8", "replace"), run.stderr.decode("utf-8", "replace")   # bytes: no \r\n on Windows
             item["got"] = out
             item["error"] = err.strip()

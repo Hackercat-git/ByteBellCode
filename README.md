@@ -5,13 +5,14 @@ for everyday work. Everything runs on your own computer: no account, no server, 
 
 Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackercat-git/ByteBellOS) and runs on Linux, Windows and macOS.
 
-## What it does (v0.8)
+## What it does (v0.9)
 **Learning**
 - **Run button (F5)** for 19 file types: Python, JavaScript, TypeScript, Bash, Java, C, C++, C#, Go, Rust, PHP, Ruby, Perl, Lua, R, Julia, Dart, Batch and PowerShell (a button installs a missing compiler on Windows); type answers to `input()` in the box under the output
 - **Learn mode**: when a program fails, an explanation in plain words (English or Dutch), the line is marked red and the wrong name
   gets a wavy underline. Works offline, no AI needed. Covers common Python, JavaScript, C, Java and Bash errors.
 - **Exercises** (Help menu): 10 small Python assignments with an automatic check
-- **Lessons** (Help > Lessons, 0.8): a course of seven short steps (print, variables, input, if, loops, lists, functions); a step opens when the one before is done
+- **Lessons** (Help > Lessons): a course of twelve short steps (print, variables, input, if, loops, lists, functions, while, text, dictionaries, files, classes); a step opens when the one before is done. Learn mode names the lesson that helps with an error
+- **Explain this line** (Ctrl+Shift+E, 0.9): what a line of code does in plain words, offline; Python, JavaScript, C, Bash and Java
 - Optional local AI (Ollama), off by default: the "Ask AI" button explains the error in more detail. Nothing leaves the computer.
 
 **Editing**
@@ -22,13 +23,14 @@ Part of ByteBellSoftware. It ships with [ByteBellOS](https://github.com/Hackerca
 - Like the big IDEs: command palette (Ctrl+Shift+P), go to file (Ctrl+P), outline panel, snippets (type `for`, press Tab), format file (Ctrl+Alt+L), duplicate/move/delete line, replace in all files, code folding, bracket matching, word wrap, run arguments, run tests (F7), install Python packages, open recent, format on save
 - **New project** (File menu): a folder with working starter files: Python, a game, a web page, Node, C, Java, Bash, and CTF (pwntools, crypto)
 - **Go to symbol in project** (Ctrl+T), **rename** (F2) and **quick fixes** (Ctrl+.) when a language server runs; **stage single changes** in the Git panel
-- **Exercises** for Python, JavaScript and Bash (Help > Exercises); **themes**: dark, light, high contrast, warm dark (View > Theme)
+- **Exercises** for Python, JavaScript, Bash and Java (Help > Exercises, with a Next exercise button); **themes**: dark, light, high contrast, warm dark (View > Theme)
 - **CTF**: ELF info like checksec (Tools), a notes panel for challenges and flags (View > CTF), scan the Git history for secrets (Tools)
 - **Plugins** (Tools > Plugins): a `.py` file with `register(api)` in the plugins folder adds menu items; no store, nothing is downloaded
 - **Language server** (0.6): when pyright, pylsp, typescript-language-server, gopls, rust-analyzer or clangd is installed you get errors and warnings while you type (wavy underline, hover for the message), completion (Ctrl+Space), go to definition (F12) and info (Ctrl+I). Switch off in the View menu; without a server nothing changes
 - **Several cursors**: Alt+click, Ctrl+Shift+D (next match), Ctrl+Alt+Up/Down; **split view** (Ctrl+\); **Choose Python** in the Run menu (a `.venv` in the project is used by itself)
 - The gutter shows what changed since the last commit: orange = changed, green = new, red = lines removed
 - **Debug any language** (Alt+F6, 0.8): talks to a debug adapter: debugpy (Python), lldb-dap or gdb (C, C++, Rust), js-debug (JavaScript); breakpoints, step, variables
+- **Breakpoint conditions** (Shift+F9) and a **Watch** panel (0.9); very big files open in the background
 - **Local history** (Edit menu, 0.8): every save keeps a copy (50 per file) you can look at and restore; **F1** shows offline documentation for the word under the cursor
 - **Remote files over SSH** (File menu, 0.8): open, edit and save a file on a server; uses your ssh keys, no password is stored
 - **Update check** (Help menu): on request, or every week when you turn it on; it only reads a version number

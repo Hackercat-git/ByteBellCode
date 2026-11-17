@@ -152,6 +152,15 @@ NL = {
     "You have the latest version.": "Je hebt de nieuwste versie.",
     "Could not check for updates ({why}). You can look yourself: {url}":
         "Kon niet op updates controleren ({why}). Kijk zelf op: {url}",
+    "Type an expression and press Enter": "Typ een uitdrukking en druk op Enter", "Explain this line": "Leg deze regel uit",
+    "Breakpoint condition...": "Voorwaarde voor breakpoint...", "Watch": "Kijklijst",
+    "No explanation for this line yet.": "Voor deze regel is nog geen uitleg.", "What this does": "Wat dit doet",
+    "Tip: Help > Lessons, {title}": "Tip: Help > Lessen, {title}",
+    "Stop only when this is true (empty: always)": "Stop alleen als dit waar is (leeg: altijd)",
+    "Loading {name}: {pct}%": "{name} laden: {pct}%",
+    "{name} is loaded (no colours: the file is very big).": "{name} is geladen (geen kleuren: het bestand is heel groot).",
+    "Could not read {name}.": "Kon {name} niet lezen.", "Jump to a section of the program": "Spring naar een onderdeel van het programma",
+    "Next exercise": "Volgende oefening",
 }
 
 _nl = None

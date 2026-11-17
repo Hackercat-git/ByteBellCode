@@ -10,12 +10,14 @@ from PyQt6.QtCore import QDir, QFile, QFileSystemWatcher, QSettings, QSortFilter
 from PyQt6.QtGui import QAction, QColor, QFileSystemModel, QKeySequence, QTextCharFormat
 from PyQt6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel, QLineEdit, QMainWindow,
                              QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QToolBar, QTreeView, QTreeWidget,
-                             QTreeWidgetItem, QVBoxLayout, QWidget)
+                             QVBoxLayout, QWidget)
 
-from . import __version__, ai, debugger, explain, formatter, lsp, palette, runner, secrets_scan, testrun, theme, venvs
+from . import __version__, ai, explain, formatter, lsp, palette, runner, secrets_scan, testrun, theme, venvs
 from .editor import DEFAULT_FONT, CodeEditor
+from .debugui import DebugMixin
 from .features import FeaturesMixin
 from .features08 import Features08Mixin
+from .features09 import Features09Mixin
 from .findbar import FindBar
 from .gitpanel import GitPanel
 from .i18n import is_dutch, tr
@@ -62,7 +64,7 @@ def default_folder():
 FORMAT_ON_SAVE = {"python", "json", "go", "rust", "javascript", "c", "java"}
 
 
-class MainWindow(Features08Mixin, FeaturesMixin, QMainWindow):
+class MainWindow(DebugMixin, Features09Mixin, Features08Mixin, FeaturesMixin, QMainWindow):
     def __init__(self):
         super().__init__()
         self.settings = make_settings()
@@ -447,6 +449,7 @@ class MainWindow(Features08Mixin, FeaturesMixin, QMainWindow):
         self.act_run.setText("▶ " + tr("Run"))
         self._build_features()
         self._build_features08()
+        self._build_features09()
 
     # ------------------------------------------------------------------ tabs and files
     def current(self):
@@ -614,6 +617,8 @@ class MainWindow(Features08Mixin, FeaturesMixin, QMainWindow):
             if self.tabs.widget(i).path == path:
                 self.tabs.setCurrentIndex(i)
                 return self.tabs.widget(i)
+        if self.is_big_file(path):
+            return self.open_big(path)
         editor = CodeEditor()
         try:
             editor.load(path)
@@ -966,112 +971,6 @@ class MainWindow(Features08Mixin, FeaturesMixin, QMainWindow):
             self.recent_menu.addAction(self._action(Path(str(p)).name, lambda _=False, path=str(p): self.open_path(path)))
         self.recent_menu.setEnabled(bool(shown))
 
-    def debug_current(self):
-        editor = self.current()
-        if editor is None or self.runner.is_running():
-            return
-        if editor.language != "python":
-            self.debug_dap(editor)                  # other languages: a debug adapter (lldb-dap, gdb, js-debug)
-            return
-        if not editor.path:
-            if not self.save_as(editor):
-                return
-        elif editor.document().isModified():
-            if not self.save(editor):
-                return
-        if runner.find_python() is None:
-            self.offer_install("python")
-            return
-        self.card.hide()
-        self.install_button.hide()
-        self.output.clear()
-        self.variables.clear()
-        self._strip_prefix = str(Path(editor.path).resolve().parent) + os.sep
-        self.debugging = True
-        self._dbg_state = "init"
-        self._dbg_buf = ""
-        self._dbg_editor = editor
-        self.run_editor = editor
-        self.act_run.setEnabled(False)
-        self.act_debug.setEnabled(False)
-        self.act_stop.setEnabled(True)
-        self.show_dock(self.variables_dock)
-        self.output_dock.raise_()
-        self.stdin.setFocus()
-        self.runner.start(editor.path, debug=True, args=self.run_args(editor.path))
-
-    def debug_command(self, command):
-        if self.dap is not None and self.dap.running:
-            self.dap_command(command)
-            return
-        if self.debugging and self.runner.is_running():
-            self.runner.send(command)
-
-    def _set_stepping(self, on):
-        for a in (self.act_step_over, self.act_step_into, self.act_step_out, self.act_continue):
-            a.setEnabled(on)
-
-    def on_output(self, text, is_error):
-        """Program output. While debugging, pdb's own chatter is read here: where it stopped and the variables."""
-        if not self.debugging or is_error:
-            self.append_output(text, is_error)
-            return
-        self._dbg_buf += text
-        if debugger.VARS_MARK in self._dbg_buf and "\n" not in self._dbg_buf.split(debugger.VARS_MARK, 1)[1]:
-            return                                  # the variables line is still arriving
-        chunk, self._dbg_buf = self._dbg_buf, ""
-        visible, variables = debugger.split_output(chunk)
-        if variables is not None:
-            self.show_variables(variables)
-        if visible.strip():
-            self.append_output(visible, False)
-        if "The program finished" in chunk or "The program exited" in chunk:
-            self.runner.send("q")
-            return
-        stop = debugger.last_stop(chunk)
-        if stop:
-            self.debug_stopped(*stop)
-        elif self._dbg_state == "init" and "(Pdb)" in chunk:
-            self.debug_stopped(None, None)
-
-    def debug_stopped(self, path, line):
-        editor = self._dbg_editor
-        if self._dbg_state == "init":
-            self._dbg_state = "running"
-            commands = debugger.breakpoint_commands(editor.path, editor.breakpoints) if editor is not None else []
-            if commands:                                # run to the first breakpoint instead of waiting at line 1
-                for command in commands:
-                    self.runner.send(command)
-                self.runner.send("c")
-                return
-        self._set_stepping(True)
-        if path and os.path.exists(path):
-            target = self.open_path(path)
-            if target is not None:
-                self.clear_debug_marks()
-                target.show_debug_line(line)
-        self.runner.send(debugger.VARS_COMMAND)
-
-    def clear_debug_marks(self):
-        for i in range(self.tabs.count()):
-            ed = self.tabs.widget(i)
-            if ed.debug_line:
-                ed.show_debug_line(None)
-
-    def show_variables(self, variables):
-        self.variables.clear()
-        for name, value in sorted(variables.items()):
-            self.variables.addTopLevelItem(QTreeWidgetItem([name, value]))
-        self.variables.resizeColumnToContents(0)
-
-    def end_debug(self):
-        self.debugging = False
-        self._dbg_state = None
-        self._dbg_buf = ""
-        self._set_stepping(False)
-        self.act_debug.setEnabled(True)
-        self.clear_debug_marks()
-
     def run_current(self):
         editor = self.current()
         if editor is None or self.runner.is_running():
@@ -1166,7 +1065,7 @@ class MainWindow(Features08Mixin, FeaturesMixin, QMainWindow):
             return
         where = f" – {tr('Line {n}').format(n=result.line)}" if result.line else ""
         self.set_card(f"<b>{html.escape(tr('What went wrong'))}: {html.escape(result.title)}{where}</b><br>"
-                      + html.escape(result.text).replace("\n", "<br>"), "error", rich=True)
+                      + html.escape(result.text).replace("\n", "<br>") + self.lesson_tip(result.title), "error", rich=True)
         if result.line:
             editor.mark_error(result.line, result.word)
         if self.act_ai.isChecked():

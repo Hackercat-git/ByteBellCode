@@ -222,8 +222,10 @@ class Features08Mixin:
         self.output_dock.raise_()
         self.act_stop.setEnabled(True)
         self.run_editor = editor
+        session.evaluated.connect(lambda expression, value: self.watch_panel.set_values({expression: value}))
         return session.debug(language, program, {editor.path: editor.breakpoints}, cwd=Path(editor.path).parent,
-                             args=self.run_args(editor.path) if hasattr(self, "run_args") else None)
+                             args=self.run_args(editor.path) if hasattr(self, "run_args") else None,
+                             conditions={editor.path: editor.breakpoint_conditions})
 
     def dap_command(self, command):
         """Maps the pdb keys the step actions send (n, s, r, c) onto the adapter."""
@@ -251,6 +253,8 @@ class Features08Mixin:
         for name, value in items:
             self.variables.addTopLevelItem(QTreeWidgetItem([name, value]))
         self.variables.resizeColumnToContents(0)
+        for expression in self.watch_expressions():
+            self.dap.evaluate(expression)
 
     def _dap_ended(self):
         self._set_stepping(False)

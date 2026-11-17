@@ -12,6 +12,11 @@ SNIPPETS = {
         "main": 'def main():\n    $0\n\n\nif __name__ == "__main__":\n    main()',
         "with": 'with open("$0") as f:\n    data = f.read()',
         "inp": 'name = input("$0")',
+        'pwnstart': "from pwn import *\n\ncontext.binary = elf = ELF('./$0')\ncontext.log_level = 'info'\n\nio = process(elf.path)          # remote: io = remote('host', 1337)\n\nio.interactive()",
+        'rsasolve': 'n = $0\ne = 65537\nc = 0\n# small e and a short message: the e-th root of c can be the message\nm = round(c ** (1 / e)) if e < 10 else None\nprint(m)',
+        'xorbrute': 'data = bytes.fromhex("$0")\nfor key in range(256):\n    text = bytes(b ^ key for b in data)\n    if b"flag{" in text or all(32 <= c < 127 for c in text):\n        print(hex(key), text)',
+        'sockcli': 'import socket\n\nwith socket.create_connection(("$0", 1337)) as s:\n    print(s.recv(4096).decode(errors="replace"))\n    s.sendall(b"hello\\n")\n    print(s.recv(4096).decode(errors="replace"))',
+        'cyclic': 'from pwn import *\n\npayload = cyclic(200)\n# after the crash: cyclic_find(0x$0) gives the offset to the return address',
     },
     "javascript": {
         "fn": "function $0() {\n}",

@@ -128,3 +128,40 @@ def report(info):
 def analyse_file(path):
     with open(path, "rb") as f:
         return analyse(f.read(64 * 1024 * 1024))
+
+
+def sections(data):
+    """[(name, file offset, size)] of the sections that have bytes in the file, in order. [] for a stripped or odd file.
+    Used to jump to .text, .rodata, .data ... in the hex editor."""
+    if len(data) < 64 or data[:4] != b"\x7fELF":
+        raise NotElf("not an ELF file")
+    bits = 64 if data[4] == 2 else 32
+    e = "<" if data[5] == 1 else ">"
+    try:
+        if bits == 64:
+            shoff = struct.unpack_from(e + "Q", data, 40)[0]
+            shentsize, shnum, shstrndx = struct.unpack_from(e + "HHH", data, 58)
+        else:
+            shoff = struct.unpack_from(e + "I", data, 32)[0]
+            shentsize, shnum, shstrndx = struct.unpack_from(e + "HHH", data, 46)
+        if not shoff or not shnum:
+            return []
+        raw = []
+        for i in range(shnum):
+            base = shoff + i * shentsize
+            if bits == 64:
+                name, kind, _flags, _addr, offset, size = struct.unpack_from(e + "IIQQQQ", data, base)
+            else:
+                name, kind, _flags, _addr, offset, size = struct.unpack_from(e + "IIIIII", data, base)
+            raw.append((name, kind, offset, size))
+        _n, _k, str_off, str_size = raw[shstrndx]
+        names = data[str_off:str_off + str_size]
+    except (struct.error, IndexError):
+        return []
+    out = []
+    for name, kind, offset, size in raw:
+        if kind == 0 or kind == 8 or not size or offset + size > len(data):      # null, NOBITS (.bss), empty
+            continue
+        end = names.find(b"\0", name)
+        out.append((names[name:end if end >= 0 else None].decode("ascii", "replace"), offset, size))
+    return out

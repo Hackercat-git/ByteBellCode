@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from .i18n import tr
 
@@ -97,6 +97,9 @@ class HexPanel(QWidget):
         self.goto = QLineEdit()
         self.goto.setPlaceholderText(tr("Go to offset (0x...)"))
         self.goto.setMaximumWidth(160)
+        self.sections = QComboBox()
+        self.sections.setToolTip(tr("Jump to a section of the program"))
+        self.sections.hide()
         self.apply_button = QPushButton(tr("Apply edits"))
         self.save_button = QPushButton(tr("Save"))
         self.info = QLabel("")
@@ -104,6 +107,7 @@ class HexPanel(QWidget):
         row = QHBoxLayout()
         row.addWidget(self.search, 1)
         row.addWidget(self.goto)
+        row.addWidget(self.sections)
         row.addWidget(self.apply_button)
         row.addWidget(self.save_button)
         box = QVBoxLayout(self)
@@ -112,6 +116,7 @@ class HexPanel(QWidget):
         box.addWidget(self.info)
         self.search.returnPressed.connect(self.find_next)
         self.goto.returnPressed.connect(self.go)
+        self.sections.activated.connect(self.jump_to_section)
         self.apply_button.clicked.connect(self.apply_edits)
         self.save_button.clicked.connect(self.save)
         self.hits = []
@@ -129,6 +134,24 @@ class HexPanel(QWidget):
         self.view.setPlainText("\n".join(dump(self.data)))
         self.hits, self.hit_index = [], -1
         self.info.setText(tr("{n} bytes").format(n=len(self.data)))
+        self.fill_sections()
+
+    def fill_sections(self):
+        """For an ELF program: a list of its sections (.text, .rodata, ...) to jump to."""
+        from . import elfinfo
+        self.sections.clear()
+        try:
+            found = elfinfo.sections(self.data)
+        except elfinfo.NotElf:
+            found = []
+        for name, offset, size in found:
+            self.sections.addItem(f"{name}    0x{offset:x}  ({size} bytes)", offset)
+        self.sections.setVisible(bool(found))
+
+    def jump_to_section(self, index):
+        offset = self.sections.itemData(index)
+        if offset is not None and offset < len(self.data):
+            self.select_offset(int(offset))
 
     def line_of(self, offset):
         return offset // WIDTH

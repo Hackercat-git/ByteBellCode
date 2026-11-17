@@ -96,6 +96,7 @@ class DapSession(QObject):
     stopped = pyqtSignal(str, int, str)        # file, line, reason
     output = pyqtSignal(str)
     variables_ready = pyqtSignal(list)         # [(name, value)]
+    evaluated = pyqtSignal(str, str)           # watch expression, its value (or the error)
     ended = pyqtSignal()
     failed = pyqtSignal(str)
 
@@ -110,6 +111,7 @@ class DapSession(QObject):
         self.frame_id = None
         self.running = False
         self.breakpoints = {}                  # path -> [lines]
+        self.conditions = {}                   # path -> {line: expression}
         self._events = []
         self._ended = False
 
@@ -209,24 +211,32 @@ class DapSession(QObject):
                                    if not (v.get("value", "") == "" and str(v.get("name", "")).endswith(" variables"))])
 
     # ---- the conversation
-    def debug(self, language, path, breakpoints=None, cwd=None, args=None):
-        """initialize + launch; the adapter then says 'initialized' and we send the breakpoints."""
+    def debug(self, language, path, breakpoints=None, cwd=None, args=None, conditions=None):
+        """initialize + launch; the adapter then says 'initialized' and we send the breakpoints.
+        conditions: {path: {line: 'x > 3'}}, a breakpoint that only stops when its expression is true."""
         if not self.start():
             return False
         self.breakpoints = {str(k): sorted(v) for k, v in (breakpoints or {}).items()}
+        self.conditions = {str(k): dict(v) for k, v in (conditions or {}).items()}
         self.send("initialize", {"clientID": "bytebellcode", "adapterID": language, "linesStartAt1": True, "columnsStartAt1": True,
                                  "pathFormat": "path", "supportsRunInTerminalRequest": False})
         self.send("launch", launch_arguments(language, path, cwd, args))
         return True
 
     def _send_breakpoints(self):
-        for path, lines in self.breakpoints.items():
-            self.send("setBreakpoints", {"source": {"path": path}, "breakpoints": [{"line": n} for n in lines]})
+        for path in self.breakpoints:
+            self.send("setBreakpoints", self.breakpoint_request(path))
 
-    def set_breakpoints(self, path, lines):
+    def breakpoint_request(self, path):
+        conditions = self.conditions.get(path, {})
+        return {"source": {"path": path},
+                "breakpoints": [({"line": n, "condition": conditions[n]} if conditions.get(n) else {"line": n}) for n in self.breakpoints[path]]}
+
+    def set_breakpoints(self, path, lines, conditions=None):
         self.breakpoints[str(path)] = sorted(lines)
+        self.conditions[str(path)] = dict(conditions or {})
         if self.running:
-            self.send("setBreakpoints", {"source": {"path": str(path)}, "breakpoints": [{"line": n} for n in sorted(lines)]})
+            self.send("setBreakpoints", self.breakpoint_request(str(path)))
 
     def resume(self):
         self.send("continue", {"threadId": self.thread_id})
@@ -240,9 +250,14 @@ class DapSession(QObject):
     def step_out(self):
         self.send("stepOut", {"threadId": self.thread_id})
 
-    def evaluate(self, expression, callback):
-        self.send("evaluate", {"expression": expression, "frameId": self.frame_id, "context": "repl"},
-                  lambda r: callback((r.get("body") or {}).get("result", r.get("message", ""))))
+    def evaluate(self, expression, callback=None):
+        """Value of an expression in the stopped frame. The answer arrives as the 'evaluated' signal (and in callback, on the reader thread)."""
+        def done(response):
+            result = (response.get("body") or {}).get("result", response.get("message", ""))
+            self.evaluated.emit(expression, str(result))
+            if callback is not None:
+                callback(result)
+        self.send("evaluate", {"expression": expression, "frameId": self.frame_id, "context": "watch"}, done)
 
     def stop(self):
         if self.proc is None:

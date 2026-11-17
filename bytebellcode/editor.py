@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, QStringListModel, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, QStringListModel, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat
 from PyQt6.QtWidgets import QCompleter, QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
@@ -19,6 +19,41 @@ BIG_FILE = 1_000_000          # characters; above this no syntax colours
 COMMENT_PREFIX = {"python": "# ", "bash": "# ", "javascript": "// ", "java": "// ", "c": "// ", "go": "// ", "rust": "// ",
                   "php": "// ", "ruby": "# ", "perl": "# ", "r": "# ", "julia": "# ", "powershell": "# ", "lua": "-- ",
                   "sql": "-- ", "batch": "REM "}
+
+
+class FileLoader(QThread):
+    """Reads a text file in pieces on a worker thread (UTF-8, bad bytes replaced) and hands each piece to the window thread."""
+    chunk = pyqtSignal(str)
+    progress = pyqtSignal(int, int)            # bytes read, total bytes
+    finished_ok = pyqtSignal(bool)
+
+    def __init__(self, path, size, parent=None):
+        super().__init__(parent)
+        self.path, self.size = str(path), size
+
+    def run(self):
+        import codecs
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        try:
+            total = os.path.getsize(self.path)
+            read = 0
+            with open(self.path, "rb") as f:
+                while True:
+                    data = f.read(self.size)
+                    if not data:
+                        break
+                    read += len(data)
+                    text = decoder.decode(data)
+                    if text:
+                        self.chunk.emit(text.replace("\r\n", "\n"))
+                    self.progress.emit(read, total)
+                tail = decoder.decode(b"", final=True)
+                if tail:
+                    self.chunk.emit(tail)
+        except OSError:
+            self.finished_ok.emit(False)
+            return
+        self.finished_ok.emit(True)
 
 
 class _Gutter(QWidget):
@@ -51,6 +86,8 @@ class CodeEditor(QPlainTextEdit):
         self.deleted_lines = set()    # ... lines were removed just before this one
         self.git_head = None          # the text in the last commit, None when the file is not in git
         self.breakpoints = set()      # line numbers (1-based) where the debugger stops
+        self.breakpoint_conditions = {}   # line -> expression: that breakpoint only stops when the expression is true
+        self.loader = None            # the background reader while a very big file is still coming in
         self.debug_line = None        # the line the debugger is waiting at
         self.extra_cursors = []       # more cursors, besides the normal one (multi-cursor editing)
         self.lsp = None               # the language server manager (lsp.Manager) when one serves this file
@@ -116,6 +153,41 @@ class CodeEditor(QPlainTextEdit):
         self.document().setModified(False)
         self.set_path(path)
         self._reset_baseline()
+
+    def load_async(self, path, done=None, chunk=2_000_000):
+        """Read a very big file in the background: the text appears in pieces while the window stays usable.
+        The editor is read-only until the last piece is in; done(editor) is called then. Returns the loader (its .progress signal says how far)."""
+        self.set_path(path)
+        self.too_big = True
+        self.highlighter.set_language(None)
+        self.setReadOnly(True)
+        self.setUndoRedoEnabled(False)
+        loader = FileLoader(path, chunk, self)
+        self.loader = loader
+        state = {"first": True}
+
+        def add(text):
+            if state["first"]:
+                self.setPlainText(text)
+                state["first"] = False
+            else:
+                cursor = QTextCursor(self.document())
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                cursor.insertText(text)
+
+        def finished(ok):
+            self.setUndoRedoEnabled(True)
+            self.setReadOnly(not ok)
+            self.document().setModified(False)
+            self.baseline = None                       # no change marks for a file this big
+            self.git_head = None
+            self.loader = None
+            if done is not None:
+                done(self, ok)
+        loader.chunk.connect(add)
+        loader.finished_ok.connect(finished)
+        loader.start()
+        return loader
 
     def save(self, path=None):
         target = Path(path or self.path)
@@ -529,6 +601,17 @@ class CodeEditor(QPlainTextEdit):
     def toggle_breakpoint(self, line=None):
         line = line or self.textCursor().blockNumber() + 1
         self.breakpoints.symmetric_difference_update({line})
+        if line not in self.breakpoints:
+            self.breakpoint_conditions.pop(line, None)
+        self.gutter.update()
+
+    def set_breakpoint_condition(self, line, condition):
+        """Make (or change) a breakpoint on this line that stops only when condition is true; an empty condition makes it plain."""
+        self.breakpoints.add(line)
+        if condition and condition.strip():
+            self.breakpoint_conditions[line] = condition.strip()
+        else:
+            self.breakpoint_conditions.pop(line, None)
         self.gutter.update()
 
     def show_debug_line(self, line):

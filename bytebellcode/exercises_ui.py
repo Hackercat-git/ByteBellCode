@@ -31,17 +31,20 @@ class ExercisesDialog(QDialog):
         self.result.hide()
         self.open_button = QPushButton(tr("Open exercise"))
         self.check_button = QPushButton(tr("Check my answer"))
+        self.next_button = QPushButton(tr("Next exercise"))
         for ex in exercises.EXERCISES:
             self.list.addItem(QListWidgetItem(self._label(ex)))
         self.list.currentRowChanged.connect(self.show_exercise)
         self.open_button.clicked.connect(self.open_exercise)
         self.check_button.clicked.connect(self.check_answer)
+        self.next_button.clicked.connect(self.go_next)
         right = QVBoxLayout()
         right.addWidget(self.text, 1)
         right.addWidget(self.result)
         buttons = QHBoxLayout()
         buttons.addWidget(self.open_button)
         buttons.addWidget(self.check_button)
+        buttons.addWidget(self.next_button)
         right.addLayout(buttons)
         row = QHBoxLayout(self)
         row.addWidget(self.list)
@@ -53,6 +56,15 @@ class ExercisesDialog(QDialog):
 
     def _label(self, ex):
         return ("✔ " if ex.id in self.done else "○ ") + self._title(ex)
+
+    def go_next(self):
+        """The first exercise after this one that is not done yet (or just the next one)."""
+        start = self.list.currentRow() + 1
+        order = list(range(start, len(exercises.EXERCISES))) + list(range(0, start))
+        target = next((i for i in order if exercises.EXERCISES[i].id not in self.done), None)
+        if target is None:
+            target = min(start, len(exercises.EXERCISES) - 1)
+        self.list.setCurrentRow(target)
 
     def current(self):
         row = self.list.currentRow()

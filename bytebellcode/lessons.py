@@ -74,8 +74,61 @@ COURSE = [
            "def double(x):\n    return x * 2\n\nprint(double(4))",
            _ex("functions", "Write a function square(x) and print square(9).", "Schrijf een functie square(x) en druk square(9) af.",
                "def square(x):\n    pass\n\n", [("", "81")])),
+    Lesson("while", "8. Repeat until", "8. Herhalen tot",
+           "A while loop repeats as long as a test is true. Use it when you do not know how many rounds you need. break leaves the loop.",
+           "Een while-lus herhaalt zolang een test waar is. Gebruik hem als je niet weet hoeveel rondes nodig zijn. break verlaat de lus.",
+           "total = 0\nwhile True:\n    n = int(input())\n    if n == 0:\n        break\n    total += n\nprint(total)",
+           _ex("while", "Read numbers until you get 0. Print the sum of the numbers before the 0.",
+               "Lees getallen tot je 0 krijgt. Druk de som van de getallen voor de 0 af.",
+               "total = 0\n# keep reading numbers with a while loop\n", [("3\n4\n0\n", "7"), ("5\n0\n", "5"), ("0\n", "0")])),
+    Lesson("strings", "9. Text tricks", "9. Teksttrucs",
+           "Text has handy tools: word.upper() makes capitals, len(word) counts the letters, word[0] is the first letter, word[::-1] reverses it.",
+           "Tekst heeft handige gereedschappen: woord.upper() maakt hoofdletters, len(woord) telt de letters, woord[0] is de eerste letter, "
+           "woord[::-1] draait om.",
+           'word = "python"\nprint(word.upper())\nprint(len(word))\nprint(word[::-1])',
+           _ex("strings", "Read a word. Print it in capitals, and on the next line print how many letters it has.",
+               "Lees een woord. Druk het in hoofdletters af en druk op de volgende regel af hoeveel letters het heeft.",
+               "word = input()\n", [("hello\n", "HELLO\n5"), ("Py\n", "PY\n2")])),
+    Lesson("dicts", "10. Dictionaries", "10. Woordenboeken",
+           "A dictionary stores pairs: a key and its value. counts[key] reads it, counts[key] = 1 writes it, counts.get(key, 0) gives 0 when the key is missing.",
+           "Een woordenboek (dictionary) bewaart paren: een sleutel en zijn waarde. counts[sleutel] leest, counts[sleutel] = 1 schrijft, "
+           "counts.get(sleutel, 0) geeft 0 als de sleutel er niet is.",
+           'counts = {}\nfor word in ["a", "b", "a"]:\n    counts[word] = counts.get(word, 0) + 1\nprint(counts["a"])',
+           _ex("dicts", "Read 5 words (one per line). Count them in a dictionary and print how many times apple was typed.",
+               "Lees 5 woorden (een per regel). Tel ze in een woordenboek en druk af hoe vaak apple is getypt.",
+               "counts = {}\nfor _ in range(5):\n    word = input()\n", [("apple\npear\napple\nfig\napple\n", "3"), ("pear\npear\npear\npear\npear\n", "0")])),
+    Lesson("files", "11. Files", "11. Bestanden",
+           'with open("name.txt", "w") as f writes a file; "r" reads it. f.write("text") writes, f.read() gives everything back. '
+           "The with block closes the file for you.",
+           'with open("naam.txt", "w") as f schrijft een bestand; "r" leest het. f.write("tekst") schrijft, f.read() geeft alles terug. '
+           "Het with-blok sluit het bestand voor je.",
+           'with open("note.txt", "w") as f:\n    f.write("hi")\nwith open("note.txt") as f:\n    print(f.read())',
+           _ex("files", "Write the text hello file into a file called note.txt, read it back and print it.",
+               "Schrijf de tekst hello file in een bestand note.txt, lees het terug en druk het af.",
+               "# write first, then read\n", [("", "hello file")])),
+    Lesson("classes", "12. Classes", "12. Klassen",
+           "A class is a blueprint. __init__ runs when you make an object and stores its data in self. A method is a function inside the class.",
+           "Een klasse is een bouwtekening. __init__ draait als je een object maakt en bewaart de gegevens in self. Een methode is een functie in de klasse.",
+           'class Cat:\n    def __init__(self, name):\n        self.name = name\n\n    def meow(self):\n        return self.name + " says meow"\n\nprint(Cat("Tom").meow())',
+           _ex("classes", 'Make a class Dog with a name. Its method speak() returns the name plus " says woof". Print Dog("Rex").speak().',
+               'Maak een klasse Dog met een naam. De methode speak() geeft de naam plus " says woof" terug. Druk Dog("Rex").speak() af.',
+               "class Dog:\n    pass\n\n", [("", "Rex says woof")])),
 ]
 BY_ID = {lesson.id: lesson for lesson in COURSE}
+
+# which lesson helps with which kind of error (Learn mode shows it under the explanation)
+ERROR_LESSONS = {"NameError": "variables", "SyntaxError": "print", "IndentationError": "if", "TabError": "if", "TypeError": "input",
+                 "ValueError": "input", "ZeroDivisionError": "input", "IndexError": "lists", "KeyError": "dicts",
+                 "FileNotFoundError": "files", "AttributeError": "classes", "RecursionError": "functions", "UnboundLocalError": "functions"}
+
+
+def lesson_for_error(error_title):
+    """(number, Lesson) for a Python error name like 'NameError', or None."""
+    lesson_id = ERROR_LESSONS.get((error_title or "").split(":")[0].strip())
+    if lesson_id is None:
+        return None
+    lesson = BY_ID[lesson_id]
+    return COURSE.index(lesson) + 1, lesson
 
 
 def done_ids(settings):

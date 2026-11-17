@@ -14,9 +14,9 @@
 - [x] Exercises for JavaScript and Bash (0.7)
 - [x] Guided lessons with a "next lesson" button (Help > Lessons, 0.8)
 - [x] Local history, offline docs on F1 (0.8)
-- [ ] Exercises for Java
+- [x] Exercises for Java, Next exercise button (0.9)
 - [x] Project templates (File > New project, 0.7)
-- [ ] Step-by-step explanation of what a line does (offline)
+- [x] Explain this line, offline (Ctrl+Shift+E, 0.9)
 - [x] Format file (Ctrl+Alt+L): ruff/black, prettier, gofmt, rustfmt, clang-format when installed; JSON built in; otherwise whitespace tidy
 - [ ] Format on save
 
@@ -44,13 +44,14 @@
 - [x] Warning when a saved file or a commit looks like it holds a secret (.env, keys, tokens)
 - [x] Notes per challenge (CTF panel), ELF info (checksec-like), secrets in Git history (0.7)
 - [x] Hex editor, disassembly, decoder panel with "Try everything" (0.8)
-- [ ] Snippet library
+- [x] CTF snippets: pwnstart, rsasolve, xorbrute, sockcli, cyclic (0.9)
 - [ ] PassPy link for secrets
 
 ## Quality
 - [x] ruff in CI, tests on Linux and Windows, crash log (`crash.log` in the app data folder)
+- [x] Debugger moved out of `app.py` (0.9)
 - [ ] Type hints, split `app.py` further
-- [ ] File loading in the background for very large files
+- [x] File loading in the background for very large files (0.9)
 
 ## Windows
 - [x] PyInstaller build, portable zip, Inno Setup installer script, workflow with smoke test (exe tested on Windows 11)

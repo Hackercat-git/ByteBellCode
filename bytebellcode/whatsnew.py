@@ -1,6 +1,21 @@
 """What's new: shown once after an update (Help > What's new shows it again). English and Dutch."""
 
 NOTES = {
+    "0.9.0": (
+        ["Explain this line (Ctrl+Shift+E): what the line under the cursor does, in plain words, offline (Python, JavaScript, C, Bash, Java).",
+         "Five more lessons (12 in total: while, text, dictionaries, files, classes). Learn mode now points to the lesson that helps with an error.",
+         "Java exercises, and a Next exercise button.",
+         "Debugging: breakpoints with a condition (Shift+F9) and a Watch panel with expressions, for the Python debugger and the debug adapters.",
+         "Very big files open in the background, with progress, and the window stays usable.",
+         "Hex editor: jump to a section of an ELF program (.text, .rodata ...). CTF snippets: pwnstart, rsasolve, xorbrute, sockcli, cyclic.",
+         "The terminal uses the Python (virtual environment) chosen in Run > Choose Python."],
+        ["Leg deze regel uit (Ctrl+Shift+E): wat de regel onder de cursor doet, in gewone woorden, offline (Python, JavaScript, C, Bash, Java).",
+         "Vijf lessen erbij (12 in totaal: while, tekst, woordenboeken, bestanden, klassen). Learn mode wijst bij een fout naar de les die helpt.",
+         "Java-oefeningen en een knop Volgende oefening.",
+         "Debuggen: breakpoints met een voorwaarde (Shift+F9) en een Kijklijst met uitdrukkingen, voor de Python-debugger en de debug-adapters.",
+         "Heel grote bestanden openen op de achtergrond, met voortgang, en het venster blijft bruikbaar.",
+         "Hex-editor: spring naar een onderdeel van een ELF-programma (.text, .rodata ...). CTF-snippets: pwnstart, rsasolve, xorbrute, sockcli, cyclic.",
+         "De terminal gebruikt de Python (virtuele omgeving) die je kiest bij Run > Python kiezen."]),
     "0.8.0": (
         ["Lessons (Help > Lessons): seven short steps for beginners, each opens when the one before is done.",
          "Debug any language: Alt+F6 uses a debug adapter (debugpy for Python, lldb-dap or gdb for C/C++/Rust). F6 is still the built-in Python debugger.",

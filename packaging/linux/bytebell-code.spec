@@ -2,7 +2,7 @@
 # (srcroot = the repo folder). The result lands in build/rpm/RPMS/noarch/.
 %global debug_package %{nil}
 Name:           bytebell-code
-Version:        0.8.0
+Version:        0.9.0
 Release:        1%{?dist}
 Summary:        A simple, friendly code editor with a Learn mode for beginners
 License:        GPL-3.0-or-later

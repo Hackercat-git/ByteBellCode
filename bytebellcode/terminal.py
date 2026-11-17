@@ -12,6 +12,18 @@ from . import runner
 from .i18n import tr
 
 
+def venv_env(python, path_now):
+    """Environment changes that make the terminal use a virtual environment: VIRTUAL_ENV and its bin/Scripts folder first in PATH.
+    {} when python is not inside a venv (the system Python needs no change)."""
+    if not python:
+        return {}
+    bindir = Path(python).parent
+    root = bindir.parent
+    if not (root / "pyvenv.cfg").is_file():
+        return {}
+    return {"VIRTUAL_ENV": str(root), "PATH": str(bindir) + os.pathsep + path_now}
+
+
 def shell_command(text):
     """(program, arguments) that runs one command line in the system shell."""
     if os.name == "nt":
@@ -106,6 +118,8 @@ class TerminalPanel(QWidget):
         proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
+        for key, value in venv_env(runner.find_python(), env.value("PATH", os.environ.get("PATH", ""))).items():
+            env.insert(key, value)                    # the Python chosen in Run > Choose Python (a project venv) is also the terminal's
         proc.setProcessEnvironment(env)
         proc.readyReadStandardOutput.connect(lambda: self.write(bytes(proc.readAllStandardOutput()).decode(
             "utf-8" if sys.platform != "win32" else "mbcs", "replace")))
