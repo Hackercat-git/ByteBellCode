@@ -254,6 +254,8 @@ def test_real_elf_sections(qapp, tmp_path):
     out = tmp_path / "t.out"
     if subprocess.run([gcc, str(src), "-o", str(out)], capture_output=True).returncode != 0:
         pytest.skip("gcc cannot build here")
+    if not out.read_bytes().startswith(b"\x7fELF"):
+        pytest.skip("this gcc builds Windows programs (PE), not ELF")        # mingw on the Windows CI runner
     names = [n for n, _o, _s in elfinfo.sections(out.read_bytes())]
     assert ".text" in names
     panel = HexPanel()
